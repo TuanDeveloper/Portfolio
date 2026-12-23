@@ -1,0 +1,58 @@
+---
+/** Hình của từng dự án, dùng ở trang chủ và trang chi tiết. */
+import { dashboard, phone } from '@/data/mocks';
+import type { Project } from '@/data/projects';
+import { langOf } from '@/i18n';
+interface Props {
+  id: Project['id'];
+}
+const { id } = Astro.props;
+const lang = langOf(Astro.url);
+const alt =
+  lang === 'vi'
+    ? 'Trình chỉnh sửa video của Arka Interactive'
+    : 'The Arka Interactive video editor';
+---
+
+{id === 'arka' && (
+  <div class="relative pb-10 pl-10 sm:pb-14 sm:pl-24">
+    <img
+      src="/media/arka/editor.webp"
+      width="1600"
+      height="960"
+      alt={alt}
+      class="w-full rounded-2xl border border-white/10 shadow-2xl shadow-black/40"
+    />
+    <video
+      data-auto
+      src="/media/films/meo-hop-giay.mp4"
+      poster="/media/films/meo-hop-giay.jpg"
+      muted
+      loop
+      playsinline
+      preload="none"
+      aria-hidden="true"
+      class="absolute bottom-0 left-0 aspect-[9/16] w-[27%] rounded-xl border-4 border-raise shadow-2xl shadow-black/50 sm:rounded-2xl object-cover"
+    />
+  </div>
+)}
+{id === 'mobile' && (
+  <div class="grid grid-cols-3 items-start gap-3 sm:gap-6" aria-hidden="true">
+    {(['home', 'lesson', 'quiz'] as const).map((s, i) => (
+      <div
+        class:list={[
+          'mock overflow-hidden rounded-xl border border-white/15 shadow-2xl shadow-black/40 sm:rounded-3xl',
+          ['', 'mt-10 sm:mt-20', 'mt-5 sm:mt-10'][i],
+        ]}
+        set:html={phone(s, lang)}
+      />
+    ))}
+  </div>
+)}
+{id === 'platform' && (
+  <div
+    class="mock overflow-hidden rounded-2xl border border-white/10 shadow-2xl shadow-black/40"
+    aria-hidden="true"
+    set:html={dashboard(lang)}
+  />
+)}

@@ -1,0 +1,86 @@
+---
+/** Khung HTML gốc: SEO, font tự host, header, footer, lớp hiệu ứng. */
+import { Font } from 'astro:assets';
+import Footer from '@/components/Footer.astro';
+import Header from '@/components/Header.astro';
+import Icon from '@/components/Icon.astro';
+import { SITE } from '@/config/site';
+import { alternates, langOf } from '@/i18n';
+import '@/styles/global.css';
+
+interface Props {
+  title?: string;
+  description?: string;
+  index?: boolean;
+}
+const lang = langOf(Astro.url);
+const { title, description = SITE.description[lang], index = true } = Astro.props;
+const pageTitle = title ? `${title} | ${SITE.name}` : `${SITE.name} | ${SITE.tagline[lang]}`;
+const alt = alternates(Astro.url);
+const canonical = new URL(alt?.[lang] ?? Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang={lang} data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content={index ? 'index, follow' : 'noindex'} />
+    <link rel="canonical" href={canonical} />
+    {alt && (
+      <>
+        <link rel="alternate" hreflang="vi" href={new URL(alt.vi, Astro.site)} />
+        <link rel="alternate" hreflang="en" href={new URL(alt.en, Astro.site)} />
+        <link rel="alternate" hreflang="x-default" href={new URL(alt.vi, Astro.site)} />
+      </>
+    )}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="theme-color" content="#04080f" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:locale" content={SITE.locale[lang]} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <script is:inline>
+      // Trước khi vẽ trang, để không nháy màu.
+      if (localStorage.getItem('tt-theme') === 'light')
+        document.documentElement.dataset.theme = 'light';
+    </script>
+    <Font cssVariable="--font-text" preload={[{ weight: '400' }, { weight: '900' }]} />
+  </head>
+  <body class="grain">
+    <div
+      id="scroll-progress"
+      class="fixed inset-x-0 top-0 z-[70] h-[3px] bg-gradient-to-r from-violet to-mint"
+    ></div>
+    <div
+      id="cursor-ring"
+      class="pointer-events-none fixed top-0 left-0 z-[80] hidden size-9 rounded-full border border-violet/70 opacity-0"
+      aria-hidden="true"
+    ></div>
+    <div
+      id="cursor-glow"
+      class="pointer-events-none fixed top-0 left-0 z-0 hidden size-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-0 transition-opacity duration-700 md:block"
+      style="background: radial-gradient(circle, color-mix(in oklab, var(--color-violet) 13%, transparent), transparent 62%)"
+      aria-hidden="true"
+    ></div>
+    <button
+      id="to-top"
+      type="button"
+      class="fixed right-5 bottom-5 z-40 grid size-12 translate-y-24 cursor-pointer place-items-center rounded-full border border-line bg-raise opacity-0 transition duration-500 [&.show]:translate-y-0 [&.show]:opacity-100"
+      aria-label={lang === 'vi' ? 'Lên đầu trang' : 'Back to top'}
+    >
+      <Icon name="ArrowUp" size={20} />
+    </button>
+    <Header />
+    <slot />
+    <Footer />
+    <script>
+      import '@/scripts/main';
+      import '@/scripts/effects';
+    </script>
+  </body>
+</html>

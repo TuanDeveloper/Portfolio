@@ -1,0 +1,76 @@
+---
+import Icon from './Icon.astro';
+import { langOf, pick } from '@/i18n';
+const ICONS: [string, string][] = [
+  ['BrainCircuit', '--tone: var(--color-violet)'],
+  ['Smartphone', '--tone: var(--color-mint)'],
+  ['PanelsTopLeft', '--tone: var(--color-warm)'],
+];
+const lang = langOf(Astro.url);
+const T = pick(lang, {
+  vi: {
+    h: 'Giới thiệu',
+    p: 'Gọi được mô hình AI mới chỉ là bước đầu. Với Arka Interactive, tôi làm cả ứng dụng desktop, trình chỉnh sửa, máy chủ, bộ cài và trang web để người khác tải về dùng được. Ở mảng giáo dục, tôi một mình dựng app di động cho học viên và cùng nhóm phát triển hệ thống web phía sau.',
+    s: 'Dịch vụ',
+    items: [
+      [
+        'Ứng dụng AI',
+        'Đưa Claude và các mô hình khác vào quy trình thật: trợ lý, tạo nội dung, tự động hóa công việc.',
+      ],
+      [
+        'App di động',
+        'App Flutter cho iOS và Android, từ giao diện đến thông báo đẩy và bản phát hành.',
+      ],
+      [
+        'Web full-stack',
+        'Website, trang quản trị và API với Next.js, NestJS và cơ sở dữ liệu phù hợp.',
+      ],
+    ],
+  },
+  en: {
+    h: 'About',
+    p: 'Calling an AI model is only the first step. With Arka Interactive, I also work on the desktop app, the editor, the server, the installers and the website, so other people can download it and use it. In education, I built a student mobile app on my own and work with a team on the web platform behind it.',
+    s: 'Services',
+    items: [
+      [
+        'AI applications',
+        'Putting Claude and other models into real workflows: assistants, content generation and task automation.',
+      ],
+      [
+        'Mobile apps',
+        'Flutter apps for iOS and Android, from interface to push notifications and release builds.',
+      ],
+      [
+        'Full-stack web',
+        'Websites, admin areas and APIs with Next.js, NestJS and a database that fits.',
+      ],
+    ],
+  },
+});
+---
+
+<section id="gioi-thieu" class="wrap py-28 lg:py-44">
+  <h2 class="sr-only">{T.h}</h2>
+  <p class="lit max-w-6xl text-2xl leading-[1.5] font-medium sm:text-3xl lg:text-[2.7rem] lg:leading-[1.42]">
+    {T.p.split(' ').map((w) => (
+      <>
+        <span>{w}</span>{' '}
+      </>
+    ))}
+  </p>
+</section>
+
+<section id="dich-vu" class="relative wrap pb-28 lg:pb-40">
+  <h2 class="h-lg">{T.s}</h2>
+  <ul class="mt-12 grid gap-5 md:grid-cols-3">
+    {T.items.map(([t, d], i) => (
+      <li class="card p-7 sm:p-8" style={ICONS[i]![1]} data-tilt="5">
+        <span class="tone-text grid size-12 place-items-center rounded-2xl bg-fg/[0.07]">
+          <Icon name={ICONS[i]![0]} size={24} />
+        </span>
+        <h3 class="mt-6 text-2xl">{t}</h3>
+        <p class="mt-3 leading-relaxed text-dim">{d}</p>
+      </li>
+    ))}
+  </ul>
+</section>

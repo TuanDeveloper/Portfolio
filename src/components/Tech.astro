@@ -1,0 +1,141 @@
+---
+/** Công nghệ nào dùng ở dự án nào. Chỉ ghi thứ có trong mã nguồn của dự án đó. */
+import { PROJECTS, type Project } from '@/data/projects';
+import { langOf } from '@/i18n';
+const lang = langOf(Astro.url);
+const vi = lang === 'vi';
+type Id = Project['id'];
+const A: Id = 'arka';
+const M: Id = 'mobile';
+const L: Id = 'platform';
+const groups: [string, [string, Id[]][]][] = [
+  [
+    'AI',
+    [
+      ['Claude', [A]],
+      ['Whisper', [A]],
+      [vi ? 'Clone giọng nói' : 'Voice cloning', [A]],
+      ['Python', [A]],
+    ],
+  ],
+  [
+    vi ? 'Di động, desktop' : 'Mobile, desktop',
+    [
+      ['Flutter', [M]],
+      ['Riverpod', [M]],
+      ['Firebase', [M]],
+      ['Electron', [A]],
+    ],
+  ],
+  [
+    vi ? 'Giao diện web' : 'Web interfaces',
+    [
+      ['TypeScript', [A, L]],
+      ['Next.js, React', [L]],
+      ['Astro', [A]],
+      ['three.js', [A]],
+    ],
+  ],
+  [
+    vi ? 'Máy chủ, dữ liệu' : 'Servers, data',
+    [
+      ['NestJS', [A, L]],
+      ['Socket.IO', [M, L]],
+      ['MySQL', [A]],
+      ['MongoDB', [L]],
+      ['Go', [L]],
+    ],
+  ],
+];
+const cols: [Id, string, string][] = [
+  [M, 'App', 'bg-mint'],
+  [L, 'LMS', 'bg-warm'],
+  [A, 'Arka', 'bg-violet'],
+];
+/** Lấy từ trang tuanmentor, bỏ những thứ đã có trong bảng. */
+const MORE = [
+  'HTML',
+  'CSS',
+  'JavaScript',
+  'Node.js',
+  'Express',
+  'Java',
+  'C#',
+  'Docker',
+  'Git',
+  'Tailwind CSS',
+  'Bootstrap',
+  'Postman',
+  'Figma',
+  'Photoshop',
+];
+const nameOf = (id: Id) => PROJECTS.find((p) => p.id === id)!.title[lang];
+---
+
+<section id="cong-nghe" class="relative isolate overflow-hidden py-28 lg:py-36">
+  <div class="glow top-1/4 -right-60 -z-10 size-[40rem] opacity-60 [--tone:var(--color-violet)]"></div>
+  <div class="wrap">
+    <h2 class="h-lg">{vi ? 'Công nghệ' : 'Technology'}</h2>
+    <p class="mt-5 max-w-xl text-lg text-dim">
+      {vi
+        ? 'Mỗi vạch màu là một dự án đã dùng công nghệ đó.'
+        : 'Each coloured bar is a project that used the technology.'}
+    </p>
+    <div class="mt-14 grid gap-6 lg:grid-cols-2">
+      {groups.map(([g, rows]) => (
+        <div class="card p-6 sm:p-8">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="text-sm text-dim">
+                <th scope="col" class="pb-3 text-lg font-bold text-fg">
+                  {g}
+                </th>
+                {cols.map(([id, short]) => (
+                  <th scope="col" class="w-16 pb-3 text-center font-medium" title={nameOf(id)}>
+                    {short}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(([t, used]) => (
+                <tr class="border-t border-line">
+                  <th scope="row" class="py-3.5 font-medium">
+                    {t}
+                  </th>
+                  {cols.map(([id, , bg]) => (
+                    <td class="text-center">
+                      {used.includes(id) ? (
+                        <>
+                          <span
+                            class:list={['mx-auto block h-2.5 w-8 rounded-full', bg]}
+                            aria-hidden="true"
+                          />
+                          <span class="sr-only">{vi ? 'Có' : 'Yes'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span
+                            class="mx-auto block size-1.5 rounded-full bg-line"
+                            aria-hidden="true"
+                          />
+                          <span class="sr-only">{vi ? 'Không' : 'No'}</span>
+                        </>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+    <h3 class="mt-14 text-xl">{vi ? 'Công nghệ khác tôi biết' : 'Other technologies I know'}</h3>
+    <ul class="mt-5 flex flex-wrap gap-2.5">
+      {MORE.map((m) => (
+        <li class="rounded-full border border-line bg-fg/5 px-4 py-2 font-medium">{m}</li>
+      ))}
+    </ul>
+  </div>
+</section>

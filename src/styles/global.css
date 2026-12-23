@@ -1,0 +1,438 @@
+@import 'tailwindcss';
+
+/*
+ * Cùng phong cách với Arka Interactive: nền đen xanh, quầng sáng, lưới mờ, thẻ kính, chữ chuyển màu, nút bo tròn.
+ * Đầu trang, và hiệu ứng lấy từ Arka; dự án xếp chồng, bảng công nghệ và logo TT là của trang này.
+ */
+@theme {
+  --font-sans: var(--font-text), system-ui, sans-serif;
+
+  --color-bg: #04080f;
+  --color-raise: #0b1424;
+  --color-fg: #ffffff;
+  --color-dim: #a3b3cf;
+  --color-line: #ffffff1c;
+  --color-violet: #3f86ff;
+  --color-violet-ink: #9cc2ff;
+  --color-mint: #38d9ff;
+  --color-mint-ink: #38d9ff;
+  --color-warm: #8b9bff;
+  --color-warm-ink: #b3beff;
+  --color-night: #04080f;
+  --color-snow: #ffffff;
+
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --btn-a: #2f6ff0;
+  --btn-b: #1c57d4;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: #f3f7fe;
+  --color-raise: #ffffff;
+  --color-fg: #0c1a33;
+  --color-dim: #43546f;
+  --color-line: #0c1a331f;
+  --color-violet-ink: #1a56cc;
+  --color-mint-ink: #08708f;
+  --color-warm-ink: #4553c9;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+    background: var(--color-bg);
+  }
+  body {
+    @apply bg-bg font-sans text-fg antialiased;
+  }
+  main {
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-extrabold text-balance;
+    line-height: 1.15;
+    letter-spacing: -0.025em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-mint-ink);
+    outline-offset: 3px;
+  }
+  ::selection {
+    background: var(--btn-b);
+    color: #fff;
+  }
+}
+
+@layer components {
+  .wrap {
+    @apply mx-auto w-full max-w-[86rem] px-5 sm:px-8;
+  }
+  .h-lg {
+    @apply text-3xl sm:text-4xl lg:text-5xl;
+  }
+  .text-gradient {
+    /* đệm dưới để dấu nặng, chữ g, y không bị cắt */
+    padding-bottom: 0.06em;
+    background: linear-gradient(
+      100deg,
+      var(--color-fg) 10%,
+      var(--color-violet-ink) 50%,
+      var(--color-mint-ink) 95%
+    );
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .tone-text {
+    color: color-mix(in oklab, var(--tone) 55%, var(--color-fg));
+  }
+  .glow {
+    @apply pointer-events-none absolute rounded-full;
+    background: radial-gradient(
+      closest-side,
+      color-mix(in oklab, var(--tone) 32%, transparent),
+      transparent
+    );
+  }
+  .grid-bg {
+    background-image:
+      linear-gradient(var(--color-line) 1px, transparent 1px),
+      linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
+    background-size: 72px 72px;
+    opacity: 0.5;
+    mask-image: radial-gradient(ellipse at 70% 30%, #000 5%, transparent 70%);
+  }
+  .bar {
+    border: 1px solid var(--color-line);
+    background: color-mix(in oklab, var(--color-raise) 72%, transparent);
+    backdrop-filter: blur(18px);
+  }
+
+  .card {
+    @apply relative rounded-[1.75rem] border border-line;
+    background: color-mix(in oklab, var(--color-raise) 80%, transparent);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  }
+  /* Thẻ lớn: nền đặc để xếp chồng được, góc trên có quầng màu của dự án. */
+  .lift {
+    background:
+      radial-gradient(
+        60rem 34rem at 85% 0%,
+        color-mix(in oklab, var(--tone) 26%, transparent),
+        transparent 75%
+      ),
+      var(--color-raise);
+  }
+  .card::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(
+      26rem circle at var(--mx, 50%) var(--my, 0%),
+      var(--tone, var(--color-violet)),
+      transparent 70%
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    opacity: 0;
+    transition: opacity 0.4s;
+    pointer-events: none;
+  }
+  .card:hover::before {
+    opacity: 1;
+  }
+
+  .block-btn,
+  .go {
+    @apply relative inline-flex min-h-12 items-center gap-2.5 overflow-hidden rounded-full px-6 py-3 font-bold;
+    transition:
+      transform 0.3s,
+      box-shadow 0.3s,
+      border-color 0.3s;
+  }
+  .block-btn {
+    color: #fff;
+    background: linear-gradient(120deg, var(--btn-a), var(--btn-b));
+    box-shadow:
+      0 12px 40px -12px var(--btn-a),
+      inset 0 1px 0 rgb(255 255 255 / 0.25);
+  }
+  .go {
+    border: 1px solid var(--color-line);
+    background: color-mix(in oklab, var(--color-fg) 5%, transparent);
+  }
+  .go:hover {
+    border-color: color-mix(in oklab, var(--color-fg) 40%, transparent);
+  }
+  .block-btn:hover,
+  .go:hover {
+    transform: translateY(-2px);
+  }
+  .mock svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+}
+
+/* Hiện dần khi cuộn tới (scripts/main.ts). */
+main h2,
+main .card,
+main figure {
+  transition:
+    opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
+    translate 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.wait {
+  opacity: 0;
+  translate: 0 32px;
+}
+
+/* Gợn sóng khi bấm. */
+.ripple {
+  position: absolute;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.45);
+  transform: scale(0);
+  animation: ripple 0.7s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes ripple {
+  to {
+    transform: scale(4);
+    opacity: 0;
+  }
+}
+
+/* Ánh phản chiếu trên thẻ nghiêng 3D. */
+.glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+  background: radial-gradient(
+    circle at var(--gx, 50%) var(--gy, 50%),
+    rgb(255 255 255 / 0.35),
+    transparent 55%
+  );
+  mix-blend-mode: soft-light;
+}
+.group:hover > .glare,
+[data-tilt]:hover > .glare {
+  opacity: 1;
+}
+
+/* Thanh tiến độ cuộn trang. */
+#scroll-progress {
+  transform-origin: 0 50%;
+  transform: scaleX(var(--p, 0));
+}
+
+/* Con trỏ tùy biến (chỉ chuột). */
+#cursor-ring {
+  transition:
+    width 0.3s var(--ease-expo),
+    height 0.3s var(--ease-expo),
+    background-color 0.3s,
+    border-color 0.3s,
+    opacity 0.3s;
+}
+#cursor-ring.is-hover {
+  width: 64px;
+  height: 64px;
+  background-color: color-mix(in oklab, var(--color-violet) 18%, transparent);
+  border-color: transparent;
+}
+
+/* Chữ tự gõ kèm con trỏ nhấp nháy; trên điện thoại chiếm riêng một dòng để trang không nhảy. */
+.typer {
+  white-space: nowrap;
+}
+.typer i {
+  display: inline-block;
+  width: 0.07em;
+  height: 0.95em;
+  margin-left: 0.08em;
+  vertical-align: -0.12em;
+  border-radius: 1px;
+  background: var(--color-mint);
+  animation: caret 1s steps(1) infinite;
+}
+.typer.typing i {
+  animation: none;
+}
+@keyframes caret {
+  50% {
+    opacity: 0;
+  }
+}
+@media (width < 40rem) {
+  .typer {
+    display: block;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typer i {
+    display: none;
+  }
+}
+
+/* Cụm nút và ba mục đầu trang: hiện lần lượt khi mở; mục ứng với chữ đang gõ sáng lên, vạch dài theo từng chữ. */
+.rise {
+  animation: rise 0.8s var(--ease-expo) calc(0.2s + var(--i) * 0.12s) backwards;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+.facts::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: var(--color-line);
+  transform-origin: left;
+  animation: draw 1.1s var(--ease-expo) 0.4s backwards;
+}
+@keyframes draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+.fact {
+  position: relative;
+}
+.fact::before {
+  content: '';
+  position: absolute;
+  bottom: -0.6rem;
+  left: 0;
+  width: 100%;
+  height: 3px;
+  border-radius: 3px;
+  background: linear-gradient(90deg, var(--color-violet), var(--color-mint));
+  transform: scaleX(var(--p, 0));
+  transform-origin: left;
+  transition: transform 0.15s linear;
+}
+@media (width >= 40rem) {
+  .fact::before {
+    top: calc(-1.75rem - 1px);
+    bottom: auto;
+  }
+}
+.fact dt {
+  transition:
+    color 0.4s,
+    transform 0.5s var(--ease-expo);
+}
+.fact.on dt {
+  color: var(--color-violet-ink);
+}
+.nudge {
+  animation: nudge 1.6s ease-in-out infinite;
+}
+@keyframes nudge {
+  50% {
+    transform: translateY(4px);
+  }
+}
+.shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgb(255 255 255 / 0.35) 50%,
+    transparent 65%
+  );
+  transform: translateX(-100%);
+  animation: shine 4.5s ease-in-out 1.5s infinite;
+  pointer-events: none;
+}
+@keyframes shine {
+  30%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .facts::before,
+  .nudge,
+  .shine::after {
+    animation: none;
+  }
+}
+
+/* Hạt nhiễu phim phủ toàn trang. */
+.grain::after {
+  content: '';
+  position: fixed;
+  inset: -50%;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.05;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 1.2s steps(6) infinite;
+}
+@keyframes grain {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20% {
+    transform: translate(-3%, 2%);
+  }
+  40% {
+    transform: translate(2%, -3%);
+  }
+  60% {
+    transform: translate(-2%, -1%);
+  }
+  80% {
+    transform: translate(3%, 3%);
+  }
+}
+
+/* Dự án xếp chồng: thẻ sau trượt lên, chừa mép thẻ trước. Chỉ khi màn hình đủ cao. */
+@media (min-width: 1024px) and (min-height: 700px) {
+  .panel {
+    position: sticky;
+    top: calc(5.5rem + var(--i) * 0.9rem);
+  }
+}
+
+/* Đoạn giới thiệu sáng dần theo cuộn (scripts/main.ts gán --on cho từng từ). */
+.js .lit span {
+  opacity: calc(0.22 + 0.78 * var(--on, 0));
+  transition: opacity 0.25s linear;
+}
+
+@view-transition {
+  navigation: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .js .lit span {
+    opacity: 1;
+  }
+}

@@ -1,0 +1,42 @@
+---
+import Icon from './Icon.astro';
+import ProjectVisual from './ProjectVisual.astro';
+import { PROJECTS, TONES } from '@/data/projects';
+import { href, langOf } from '@/i18n';
+const lang = langOf(Astro.url);
+const vi = lang === 'vi';
+---
+
+<section id="du-an" class="pt-10" aria-label={vi ? 'Dự án' : 'Projects'}>
+  {PROJECTS.map((p, i) => (
+    <article class="panel wrap pb-8" style={`--i:${i}`}>
+      <div
+        class="card lift grid items-center gap-10 p-6 sm:p-10 lg:min-h-[calc(100svh-10rem)] lg:grid-cols-12 lg:gap-14 lg:p-14"
+        style={TONES[p.id]}
+      >
+        <div class:list={['lg:col-span-5', i % 2 === 1 && 'lg:order-2']}>
+          <p class="tone-text font-bold">{p.kind[lang]}</p>
+          <h2 class="mt-4 text-4xl lg:text-5xl">{p.title[lang]}</h2>
+          <p class="mt-6 max-w-lg text-lg leading-relaxed">{p.summary[lang]}</p>
+          <p class="mt-6 font-bold">{p.role[lang]}</p>
+          <div class="mt-6 flex flex-wrap gap-x-8 gap-y-2">
+            <a href={href(lang, `/du-an/${p.slug.vi}`)} class="go">
+              {vi ? 'Xem chi tiết' : 'View details'}
+              <span class="sr-only">: {p.title[lang]}</span>
+              <Icon name="ArrowRight" size={18} />
+            </a>
+            {p.url && (
+              <a href={p.url} target="_blank" rel="noopener" class="go">
+                {vi ? 'Trang sản phẩm' : 'Product site'}
+                <Icon name="ArrowUpRight" size={18} />
+              </a>
+            )}
+          </div>
+        </div>
+        <div class="lg:col-span-7">
+          <ProjectVisual id={p.id} />
+        </div>
+      </div>
+    </article>
+  ))}
+</section>

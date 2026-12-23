@@ -1,0 +1,117 @@
+---
+import Icon from './Icon.astro';
+import { FIXED_COLORS, phone, toDataUri, type PhoneScreen } from '@/data/mocks';
+import { techCards } from '@/data/tech-cards';
+import { langOf, pick } from '@/i18n';
+const lang = langOf(Astro.url);
+const app = (s: PhoneScreen) => toDataUri(phone(s, lang, FIXED_COLORS));
+const tech = techCards(lang);
+/** Vòng thẻ: màn hình app và LMS (vẽ lại) xen với hình minh họa công nghệ. */
+const cards = [
+  toDataUri(tech.market),
+  app('lesson'),
+  toDataUri(tech.code),
+  app('grades'),
+  toDataUri(tech.ai),
+  app('quiz'),
+  toDataUri(tech.server),
+  app('schedule'),
+  toDataUri(tech.web),
+  app('home'),
+];
+const T = pick(lang, {
+  vi: {
+    role: 'AI Developer, giảng viên lập trình',
+    a: 'Tôi là Tuấn Trần.',
+    b: 'Tôi làm',
+    rot: ['app di động', 'hệ thống web', 'sản phẩm AI'],
+    c: 'từ ý tưởng đến thành phẩm.',
+    lead: 'Tôi là lập trình viên và cũng là giảng viên. Tôi từng làm Developer tại TMA Solutions và MISA. Hiện tại, tôi phát triển sản phẩm AI, app di động và hệ thống web, đồng thời dạy và dẫn dắt thế hệ lập trình viên mới ở Rikkei Education và RikkeiSoft.',
+    work: 'Xem dự án',
+    contact: 'Liên hệ',
+    facts: [
+      ['App di động', 'App học tiếng Trung'],
+      ['Hệ thống LMS học trực tuyến', 'Hơn 3.000 học viên'],
+      ['Tool AI Arka Interactive', 'Hơn 100 khách hàng'],
+    ],
+  },
+  en: {
+    role: 'AI Developer, programming lecturer',
+    a: 'I’m Tuấn Trần.',
+    b: 'I build',
+    rot: ['mobile apps', 'web platforms', 'AI products'],
+    c: 'from idea to finished product.',
+    lead: 'I am a software engineer and a lecturer. I worked as a developer at TMA Solutions and MISA. Today, I develop AI products, mobile apps and web platforms, while teaching and mentoring the next generation of developers at Rikkei Education and RikkeiSoft.',
+    work: 'See projects',
+    contact: 'Contact',
+    facts: [
+      ['Mobile app', 'Chinese learning app'],
+      ['Online learning platform', 'Over 3,000 students'],
+      ['Arka Interactive, AI tool', 'Over 100 customers'],
+    ],
+  },
+});
+---
+
+<section class="relative isolate flex min-h-[100svh] items-center overflow-hidden pt-24 pb-16">
+  <div class="grid-bg absolute inset-0 -z-20"></div>
+  <div
+    class="glow -top-60 -left-60 -z-20 size-[52rem] [--tone:var(--color-violet)]"
+    data-parallax="0.3"
+  ></div>
+  <div
+    class="glow top-1/4 -right-60 -z-20 size-[46rem] opacity-70 [--tone:var(--color-mint)]"
+    data-parallax="-0.2"
+  ></div>
+  <div
+    id="hero-scene"
+    class="absolute inset-0 -z-10 opacity-0 transition-opacity duration-[1600ms] [&.is-ready]:opacity-100"
+    data-posters={JSON.stringify(cards)}
+    aria-hidden="true"
+  ></div>
+  <div class="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-48 bg-gradient-to-b from-transparent to-bg"></div>
+  <div class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-bg/80 via-bg/55 to-bg/10 lg:bg-gradient-to-r lg:from-bg/90 lg:via-bg/45 lg:to-transparent"></div>
+
+  <div class="wrap">
+    <div class="max-w-[48rem]">
+      <p class="inline-flex items-center gap-2.5 rounded-full border border-line bg-fg/5 px-4 py-1.5 text-sm font-bold text-violet-ink">
+        <span class="relative flex size-2">
+          <span class="absolute size-full animate-ping rounded-full bg-mint opacity-75"></span>
+          <span class="relative size-2 rounded-full bg-mint"></span>
+        </span>
+        {T.role}
+      </p>
+      <h1 class="mt-6 text-4xl sm:text-5xl lg:text-[3.4rem]">
+        {T.a} <br />
+        {T.b} <span class="sr-only">{T.rot.join(', ')}</span>
+        <span class="typer" data-words={JSON.stringify(T.rot)} aria-hidden="true">
+          <span class="text-gradient">{T.rot[0]}</span>
+          <i></i>
+        </span>{' '}
+        <br class="max-sm:hidden" />
+        {T.c}
+      </h1>
+      <p class="mt-6 max-w-xl leading-relaxed text-dim sm:text-lg">{T.lead}</p>
+      <div class="mt-9 flex flex-wrap items-center gap-3">
+        <a href="#du-an" class="block-btn shine rise" style="--i:0" data-magnetic>
+          {T.work}
+          <Icon name="ArrowDown" size={18} class="nudge" />
+        </a>
+        <a href="#lien-he" class="go rise" style="--i:1" data-magnetic>
+          {T.contact}
+        </a>
+      </div>
+      <dl class="mt-12 grid max-w-2xl facts relative gap-6 pt-7 sm:grid-cols-3 sm:gap-5">
+        {T.facts.map(([k, v], i) => (
+          <div class="fact rise" style={`--i:${i + 3}`}>
+            <dt class="text-sm text-dim">{k}</dt>
+            <dd class="mt-1 font-bold">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </div>
+</section>
+<script>
+  import '@/scripts/hero-scene';
+</script>

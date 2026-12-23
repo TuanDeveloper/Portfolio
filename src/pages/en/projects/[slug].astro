@@ -1,0 +1,10 @@
+---
+import ProjectPage from '@/components/ProjectPage.astro';
+import { PROJECTS } from '@/data/projects';
+
+export const getStaticPaths = () =>
+  PROJECTS.map((project) => ({ params: { slug: project.slug.en }, props: { project } }));
+const { project } = Astro.props;
+---
+
+<ProjectPage project={project} />
