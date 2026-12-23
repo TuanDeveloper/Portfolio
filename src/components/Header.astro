@@ -49,7 +49,7 @@ const other = lang === 'vi' ? 'en' : 'vi';
         <span class="hidden font-extrabold sm:inline">Tuấn Trần</span>
       </span>
     </a>
-    <nav class="hidden gap-1 lg:flex" aria-label={T.main}>
+    <nav class="ml-auto hidden gap-1 rounded-full bg-raise p-1 lg:flex" aria-label={T.main}>
       {T.nav.slice(0, -1).map(([id, t]) => (
         <a
           href={href(lang, `/#${id}`)}
@@ -63,7 +63,7 @@ const other = lang === 'vi' ? 'en' : 'vi';
     <div class="flex items-center gap-2">
       <a
         href={href(lang, '/#lien-he')}
-        class="block-btn hidden !min-h-11 !px-5 !py-2 text-sm sm:inline-flex"
+        class="go hidden !min-h-11 !px-5 !py-2 text-sm sm:inline-flex"
         data-magnetic
       >
         {T.nav.at(-1)![1]}

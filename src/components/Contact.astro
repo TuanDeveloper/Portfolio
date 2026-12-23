@@ -1,5 +1,5 @@
 ---
-import Icon from './Icon.astro';
+import ContactIcon from './ContactIcon.astro';
 import { CONTACTS, contactLabel } from '@/config/site';
 import { langOf, pick } from '@/i18n';
 const lang = langOf(Astro.url);
@@ -36,12 +36,19 @@ const T = pick(lang, {
           <Tag
             {...(c.href ? { href: c.href } : {})}
             {...(web ? { target: '_blank', rel: 'noopener' } : {})}
-            class="flex items-center justify-between gap-4 py-3 sm:gap-6"
+            class="group flex items-center justify-between gap-4 py-1.5 sm:gap-6"
           >
             <span class="font-bold">{contactLabel(c, lang)}</span>
             <span class="flex min-w-0 items-center gap-3">
-              <span class="truncate">{c.href ? c.value : T.empty}</span>
-              {c.href && <Icon name="ArrowUpRight" size={18} class="shrink-0" />}
+              <span
+                class="min-w-0 text-right leading-snug"
+                set:html={c.href ? c.value.replace('@', '<wbr>@') : T.empty}
+              />
+              {c.href && (
+                <span class="grid size-11 shrink-0 place-items-center rounded-full bg-white/15 transition-colors group-hover:bg-white group-hover:text-[#0349bc]">
+                  <ContactIcon contact={c} />
+                </span>
+              )}
             </span>
           </Tag>
         </li>

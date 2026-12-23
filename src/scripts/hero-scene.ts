@@ -101,7 +101,7 @@ function start(el: HTMLElement) {
     new THREE.MeshStandardMaterial({
       color: 0xffffff,
       emissive: 0x8b5cff,
-      emissiveIntensity: 0.9,
+      emissiveIntensity: 0.35,
       metalness: 0.3,
       roughness: 0.25,
     }),
@@ -177,9 +177,9 @@ function start(el: HTMLElement) {
     g.restore();
     g.lineWidth = 5;
     const edge = g.createLinearGradient(0, 0, w, h);
-    edge.addColorStop(0, cssColor('violet-ink', '#b9a2ff'));
+    edge.addColorStop(0, cssColor('orb-soft', '#b4bcc8'));
     edge.addColorStop(0.5, 'rgba(255,255,255,.25)');
-    edge.addColorStop(1, cssColor('mint', '#2ee6d6'));
+    edge.addColorStop(1, cssColor('orb', '#667083'));
     g.strokeStyle = edge;
     g.beginPath();
     g.roundRect(6, 6, w - 12, h - 12, r);
@@ -257,10 +257,10 @@ function start(el: HTMLElement) {
   // ---------- sáng/tối: sương, cách hòa màu của hạt sao và lõi ----------
   function applyTheme() {
     const light = document.documentElement.dataset.theme === 'light';
-    const brand = new THREE.Color(cssColor('violet', '#8b5cff'));
-    const soft = new THREE.Color(cssColor('violet-ink', '#b9a2ff'));
-    const accent = new THREE.Color(cssColor('mint', '#2ee6d6'));
-    const warm = new THREE.Color(cssColor('warm', '#ff7a59'));
+    const brand = new THREE.Color(cssColor('orb', '#667083'));
+    const soft = new THREE.Color(cssColor('orb-soft', '#b4bcc8'));
+    const accent = soft.clone();
+    const warm = new THREE.Color(cssColor('mint', '#7058fd'));
 
     const fog = scene.fog as THREE.FogExp2;
     fog.color.set(cssColor('bg', '#05040b'));

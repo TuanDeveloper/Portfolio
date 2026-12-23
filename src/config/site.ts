@@ -35,8 +35,13 @@ export const CONTACTS: Contact[] = [
     value: 'it.coder.quoctuan@gmail.com',
     href: 'mailto:it.coder.quoctuan@gmail.com',
   },
-  { icon: 'MessageCircle', label: 'Zalo', value: '', href: '' },
-  { icon: 'Phone', label: 'Điện thoại', value: '', href: '' },
+  {
+    icon: 'MessageCircle',
+    label: 'Zalo',
+    value: '0868 256 755',
+    href: 'https://zalo.me/0868256755',
+  },
+  { icon: 'Phone', label: 'Điện thoại', value: '0868 256 755', href: 'tel:+84868256755' },
   {
     icon: 'CodeXml',
     label: 'GitHub',
@@ -61,8 +66,12 @@ export const CONTACTS: Contact[] = [
     value: 'Tuan Mentor',
     href: 'https://discord.gg/RMa7DnvJJr',
   },
-  { icon: 'CirclePlay', label: 'YouTube', value: '', href: '' },
-  { icon: 'Music2', label: 'TikTok', value: '', href: '' },
+  {
+    icon: 'Music2',
+    label: 'TikTok',
+    value: '@tuanmentor',
+    href: 'https://www.tiktok.com/@tuanmentor',
+  },
 ];
 
 export const contactLabel = (c: Contact, lang: Lang) =>

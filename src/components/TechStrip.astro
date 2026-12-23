@@ -7,7 +7,6 @@ const slots = [
   ['React', 'Astro', 'Socket.IO'],
   ['TypeScript', 'Go', 'Python'],
 ];
-const dots = ['bg-violet', 'bg-mint', 'bg-warm', 'bg-violet', 'bg-mint'];
 ---
 
 <div class="tile lg:col-span-8" aria-hidden="true">
@@ -17,7 +16,7 @@ const dots = ['bg-violet', 'bg-mint', 'bg-warm', 'bg-violet', 'bg-mint'];
         <div class="roll" style={`animation-delay: ${i * 0.16}s`}>
           {[...names, names[0]].map((n) => (
             <span class="flex h-13 items-center justify-center gap-2 font-medium whitespace-nowrap sm:text-lg">
-              <span class:list={['size-2 rotate-45', dots[i]]} />
+              <span class="star" />
               {n}
             </span>
           ))}
@@ -28,6 +27,12 @@ const dots = ['bg-violet', 'bg-mint', 'bg-warm', 'bg-violet', 'bg-mint'];
 </div>
 
 <style>
+  .star {
+    width: 1.1rem;
+    height: 1.1rem;
+    background: linear-gradient(160deg, #9a8bff, #5b3ff0);
+    clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  }
   .slot {
     mask-image: linear-gradient(transparent, #000 28%, #000 72%, transparent);
   }

@@ -37,7 +37,7 @@ const canonical = new URL(alt?.[lang] ?? Astro.url.pathname, Astro.site);
       </>
     )}
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="theme-color" content="#04080f" />
+    <meta name="theme-color" content="#090f14" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE.name} />
     <meta property="og:locale" content={SITE.locale[lang]} />
@@ -49,7 +49,9 @@ const canonical = new URL(alt?.[lang] ?? Astro.url.pathname, Astro.site);
       if (localStorage.getItem('tt-theme') === 'light')
         document.documentElement.dataset.theme = 'light';
     </script>
-    <Font cssVariable="--font-text" preload={[{ weight: '400' }, { weight: '900' }]} />
+    <Font cssVariable="--font-text" preload={[{ weight: '400' }]} />
+    <Font cssVariable="--font-soft" preload={[{ weight: '700' }]} />
+    <Font cssVariable="--font-lean" preload />
   </head>
   <body class="grain">
     <div

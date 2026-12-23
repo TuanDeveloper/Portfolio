@@ -2,7 +2,7 @@
 /** Ba ô dự án và dải công nghệ. Arka luôn nằm cuối (thứ tự theo projects.ts). */
 import Icon from './Icon.astro';
 import TechStrip from './TechStrip.astro';
-import { dashboard, FIXED_COLORS, phone } from '@/data/mocks';
+import { dashboard, FIXED_COLORS, ORANGE_COLORS, phone } from '@/data/mocks';
 import { PROJECTS, type Project } from '@/data/projects';
 import { href, langOf } from '@/i18n';
 const lang = langOf(Astro.url);
@@ -25,7 +25,7 @@ const link = (p: Project) => href(lang, `/du-an/${p.slug.vi}`);
   <span class="shot-text">
     <span>
       <span class="block text-sm text-dim">{app.kind[lang]}</span>
-      <span class="mt-1 block text-2xl font-bold">{app.title[lang]}</span>
+      <span class="mt-1 block font-display text-2xl font-bold">{app.title[lang]}</span>
     </span>
     <Icon name="ArrowUpRight" size={26} class="arrow" />
   </span>
@@ -33,12 +33,12 @@ const link = (p: Project) => href(lang, `/du-an/${p.slug.vi}`);
 
 <TechStrip />
 
-<a href={link(lms)} class="tile shot shot-blue min-h-80 lg:col-span-4">
-  <span class="board mock" aria-hidden="true" set:html={dashboard(lang, FIXED_COLORS)} />
+<a href={link(lms)} class="tile shot shot-light min-h-80 lg:col-span-4">
+  <span class="board mock" aria-hidden="true" set:html={dashboard(lang, ORANGE_COLORS)} />
   <span class="shot-text">
     <span>
       <span class="block text-sm">{lms.kind[lang]}</span>
-      <span class="mt-1 block text-2xl font-bold">{lms.title[lang]}</span>
+      <span class="mt-1 block font-display text-2xl font-bold">{lms.title[lang]}</span>
     </span>
     <Icon name="ArrowUpRight" size={26} class="arrow" />
   </span>
@@ -56,7 +56,7 @@ const link = (p: Project) => href(lang, `/du-an/${p.slug.vi}`);
   <span class="shot-text">
     <span>
       <span class="block text-sm text-dim">{arka.kind[lang]}</span>
-      <span class="mt-1 block text-2xl font-bold">{arka.title[lang]}</span>
+      <span class="mt-1 block font-display text-2xl font-bold">{arka.title[lang]}</span>
     </span>
     <Icon name="ArrowUpRight" size={26} class="arrow" />
   </span>

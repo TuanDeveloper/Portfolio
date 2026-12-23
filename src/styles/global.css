@@ -1,40 +1,45 @@
 @import 'tailwindcss';
 
 /*
- * Trang chủ là một lưới ô (bento): nền gần đen, ô tối bo góc xếp khít, tiêu đề nét mảnh xen nét đậm,
- * ô xanh làm điểm nhấn. Trang chi tiết dùng chung bảng màu.
+ * Trang chủ là một lưới ô (bento): nền gần đen, ô tối bo góc xếp khít, tiêu đề nét tròn mềm (Quicksand),
+ * điểm nhấn xanh trời, chàm, tím và cam. Trang chi tiết dùng chung bảng màu.
  */
 @theme {
   --font-sans: var(--font-text), system-ui, sans-serif;
+  --font-slant: var(--font-lean), Georgia, serif;
+  --font-display: var(--font-soft), var(--font-text), system-ui, sans-serif;
 
-  --color-bg: #03070b;
-  --color-raise: #0b151d;
+  --color-bg: #090f14;
+  --color-raise: #0f171d;
   --color-fg: #ffffff;
-  --color-dim: #a5b3c2;
-  --color-line: #ffffff1c;
-  --color-violet: #3f86ff;
-  --color-violet-ink: #9cc2ff;
-  --color-mint: #38d9ff;
-  --color-mint-ink: #38d9ff;
-  --color-warm: #8b9bff;
-  --color-warm-ink: #b3beff;
-  --color-night: #03070b;
+  --color-dim: #98a3ad;
+  --color-line: #202c34;
+  --color-violet: #1d59fd;
+  --color-violet-ink: #7cc1fe;
+  --color-mint: #7058fd;
+  --color-mint-ink: #a698ff;
+  --color-warm: #ff4c22;
+  --color-warm-ink: #ff9173;
+  --color-night: #090f14;
   --color-snow: #ffffff;
 
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --btn-a: #2f6ff0;
-  --btn-b: #1c57d4;
+  --btn-a: #4a45e6;
+  --btn-b: #3833d5;
+  --royal: #0349bc;
+  --color-orb: #667083;
+  --color-orb-soft: #b4bcc8;
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --color-bg: #e6ecf4;
+  --color-bg: #e9edf1;
   --color-raise: #ffffff;
-  --color-fg: #0c1a33;
-  --color-dim: #43546f;
-  --color-line: #0c1a331f;
-  --color-violet-ink: #1a56cc;
-  --color-mint-ink: #08708f;
-  --color-warm-ink: #4553c9;
+  --color-fg: #0f171d;
+  --color-dim: #4d5a66;
+  --color-line: #d5dce2;
+  --color-violet-ink: #0349bc;
+  --color-mint-ink: #4a35d0;
+  --color-warm-ink: #b92d0c;
 }
 
 @layer base {
@@ -53,9 +58,9 @@
   h1,
   h2,
   h3 {
-    @apply font-extrabold text-balance;
-    line-height: 1.15;
-    letter-spacing: -0.025em;
+    @apply font-display font-bold text-balance;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
   }
   :focus-visible {
     outline: 2px solid var(--color-mint-ink);
@@ -254,6 +259,34 @@ main figure {
   border-color: transparent;
 }
 
+/* Tiêu đề đầu trang: màu chữ trôi rất chậm qua ba sắc gần nhau. */
+.tint {
+  --t1: #ffffff;
+  --t2: #8fcaff;
+  --t3: #b7a9ff;
+  padding-bottom: 0.1em;
+  letter-spacing: 0;
+  color: transparent;
+  background: linear-gradient(90deg, var(--t1), var(--t2), var(--t3), var(--t1)) 0 0 / 200% 100%;
+  background-clip: text;
+  animation: tint 12s linear infinite;
+}
+:root[data-theme='light'] .tint {
+  --t1: #0f171d;
+  --t2: #0349bc;
+  --t3: #4a35d0;
+}
+@keyframes tint {
+  to {
+    background-position: 200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tint {
+    animation: none;
+  }
+}
+
 /* Chữ tự gõ kèm con trỏ nhấp nháy. */
 .typer {
   white-space: nowrap;
@@ -265,7 +298,7 @@ main figure {
   margin-left: 0.08em;
   vertical-align: -0.12em;
   border-radius: 1px;
-  background: var(--color-mint);
+  background: var(--color-violet-ink);
   animation: caret 1s steps(1) infinite;
 }
 .typer.typing i {
@@ -285,10 +318,11 @@ main figure {
 /* ---------- lưới ô ---------- */
 .bento {
   display: grid;
-  gap: 0.625rem;
+  gap: 0.75rem;
 }
 @media (width >= 64rem) {
   .bento {
+    gap: 1.25rem;
     grid-template-columns: repeat(12, minmax(0, 1fr));
   }
 }
@@ -296,23 +330,27 @@ main figure {
   position: relative;
   min-width: 0;
   overflow: clip;
-  border-radius: 1.125rem;
+  border-radius: 1.5rem;
   background: var(--color-raise);
+  box-shadow: inset 0 0 0 1px var(--color-line);
 }
 .tile-blue {
   color: #fff;
-  background: linear-gradient(150deg, var(--btn-a), var(--btn-b));
+  background: var(--royal);
+  box-shadow: none;
 }
 
 /* Nút email nằm trong góc khoét của ô tiêu đề. */
 .notch {
-  --r: 1.125rem;
+  --r: 1.5rem;
   position: absolute;
   right: 0;
   bottom: 0;
   z-index: 10;
   max-width: 100%;
-  padding: 0.625rem 0 0 0.625rem;
+  padding: 0.875rem 0 0 0.875rem;
+  border: solid var(--color-line);
+  border-width: 1px 0 0 1px;
   border-top-left-radius: calc(var(--r) + 0.4rem);
   background: var(--color-bg);
 }
@@ -324,7 +362,9 @@ main figure {
   height: var(--r);
   background: radial-gradient(
     circle at 0 0,
-    transparent calc(var(--r) - 0.5px),
+    transparent calc(var(--r) - 1.5px),
+    var(--color-line) calc(var(--r) - 1px),
+    var(--color-line) calc(var(--r) - 0.5px),
     var(--color-bg) var(--r)
   );
 }
@@ -340,16 +380,17 @@ main figure {
   display: flex;
   min-height: 3.25rem;
   align-items: center;
-  gap: 1.5rem;
-  padding: 0 1.25rem;
-  border-radius: 1rem;
-  font-weight: 500;
-  color: #04101f;
-  background: #6db3ff;
-  transition: background-color 0.3s;
+  gap: clamp(0.5rem, 2vw, 1.5rem);
+  padding: 0 clamp(0.9rem, 3vw, 1.25rem);
+  font-size: clamp(0.875rem, 3.9vw, 1rem);
+  border-radius: 1.25rem;
+  font-weight: 700;
+  color: #0b141b;
+  background: linear-gradient(#7cc1fe, #5aaffd);
+  transition: filter 0.3s;
 }
 .mail:hover {
-  background: #93c8ff;
+  filter: brightness(1.08);
 }
 
 /* Ô dẫn tới dự án: ba màn hình nghiêng mờ phía sau. */
@@ -378,7 +419,7 @@ main figure {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(150deg, var(--btn-a), var(--btn-b));
+  background: var(--royal);
   opacity: 0;
   transition: opacity 0.5s;
 }
@@ -387,7 +428,7 @@ main figure {
   position: absolute;
   inset: auto 0 0;
   height: 4px;
-  background: #9fd0ff;
+  background: #7cc1fe;
   transform: scaleX(var(--p, 0));
   transform-origin: left;
   transition: transform 0.15s linear;
@@ -422,10 +463,10 @@ main figure {
   padding: 5rem 1.5rem 1.4rem;
   background: linear-gradient(transparent, var(--shade, var(--color-raise)) 55%);
 }
-.shot-blue {
-  --shade: #1a50c6;
-  color: #fff;
-  background: linear-gradient(150deg, #5ea2ff, #1a50c6);
+.shot-light {
+  --shade: #fff;
+  color: #0f171d;
+  background: linear-gradient(125deg, #ff4c22 38%, #fff 38.2%);
 }
 .arrow {
   flex-shrink: 0;
@@ -449,7 +490,7 @@ main figure {
   width: 47%;
   max-width: 13rem;
   overflow: hidden;
-  border: 4px solid #22303c;
+  border: 4px solid #2b3a46;
   border-radius: 1.6rem;
   box-shadow: 0 30px 60px -20px #000c;
 }
@@ -469,7 +510,7 @@ main figure {
   width: 125%;
   overflow: hidden;
   border-radius: 0.9rem;
-  box-shadow: 0 30px 60px -20px #001a4d;
+  box-shadow: 0 30px 60px -20px #0f171d80;
   transform: rotate(-7deg);
 }
 .shot:hover .board {

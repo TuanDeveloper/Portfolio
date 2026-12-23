@@ -4,17 +4,17 @@
  */
 type Lang = 'vi' | 'en';
 const C = {
-  bg: '#07101f',
-  card: '#101d35',
-  line: '#26395c',
+  bg: '#0b1218',
+  card: '#17222a',
+  line: '#2c3a45',
   text: '#ffffff',
-  dim: '#a9b9d6',
-  blue: '#3f86ff',
-  cyan: '#38d9ff',
+  dim: '#a7b1ba',
+  blue: '#1d59fd',
+  cyan: '#7cc1fe',
   up: '#2fe6a0',
   down: '#ff5d7a',
-  sun: '#ffd479',
-  violet: '#9a8bff',
+  sun: '#ea9e15',
+  violet: '#8f7dff',
 };
 const rect = (x: number, y: number, w: number, h: number, r: number, f: string, more = '') =>
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${more}/>`;

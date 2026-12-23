@@ -11,10 +11,30 @@ export default defineConfig({
   devToolbar: { enabled: false },
   fonts: [
     {
+      // tiêu đề đầu trang: nét thanh, nghiêng mềm
+      provider: fontProviders.google(),
+      name: 'Playfair Display',
+      cssVariable: '--font-lean',
+      weights: [400, 600],
+      styles: ['italic'],
+      subsets: ['latin', 'vietnamese'],
+      fallbacks: ['Georgia', 'serif'],
+    },
+    {
+      // tiêu đề: nét tròn, mềm
+      provider: fontProviders.google(),
+      name: 'Quicksand',
+      cssVariable: '--font-soft',
+      weights: [400, 500, 600, 700],
+      styles: ['normal'],
+      subsets: ['latin', 'vietnamese'],
+      fallbacks: ['system-ui', 'sans-serif'],
+    },
+    {
       provider: fontProviders.google(),
       name: 'Be Vietnam Pro',
       cssVariable: '--font-text',
-      weights: [300, 400, 500, 700, 800, 900],
+      weights: [400, 500, 700, 800, 900],
       styles: ['normal'],
       subsets: ['latin', 'vietnamese'],
       fallbacks: ['system-ui', 'sans-serif'],
