@@ -1,42 +1,63 @@
 ---
+/** Ba ô dự án và dải công nghệ. Arka luôn nằm cuối (thứ tự theo projects.ts). */
 import Icon from './Icon.astro';
-import ProjectVisual from './ProjectVisual.astro';
-import { PROJECTS, TONES } from '@/data/projects';
+import TechStrip from './TechStrip.astro';
+import { dashboard, FIXED_COLORS, phone } from '@/data/mocks';
+import { PROJECTS, type Project } from '@/data/projects';
 import { href, langOf } from '@/i18n';
 const lang = langOf(Astro.url);
 const vi = lang === 'vi';
+const get = (id: Project['id']) => PROJECTS.find((p) => p.id === id)!;
+const app = get('mobile');
+const lms = get('platform');
+const arka = get('arka');
+const link = (p: Project) => href(lang, `/du-an/${p.slug.vi}`);
 ---
 
-<section id="du-an" class="pt-10" aria-label={vi ? 'Dự án' : 'Projects'}>
-  {PROJECTS.map((p, i) => (
-    <article class="panel wrap pb-8" style={`--i:${i}`}>
-      <div
-        class="card lift grid items-center gap-10 p-6 sm:p-10 lg:min-h-[calc(100svh-10rem)] lg:grid-cols-12 lg:gap-14 lg:p-14"
-        style={TONES[p.id]}
-      >
-        <div class:list={['lg:col-span-5', i % 2 === 1 && 'lg:order-2']}>
-          <p class="tone-text font-bold">{p.kind[lang]}</p>
-          <h2 class="mt-4 text-4xl lg:text-5xl">{p.title[lang]}</h2>
-          <p class="mt-6 max-w-lg text-lg leading-relaxed">{p.summary[lang]}</p>
-          <p class="mt-6 font-bold">{p.role[lang]}</p>
-          <div class="mt-6 flex flex-wrap gap-x-8 gap-y-2">
-            <a href={href(lang, `/du-an/${p.slug.vi}`)} class="go">
-              {vi ? 'Xem chi tiết' : 'View details'}
-              <span class="sr-only">: {p.title[lang]}</span>
-              <Icon name="ArrowRight" size={18} />
-            </a>
-            {p.url && (
-              <a href={p.url} target="_blank" rel="noopener" class="go">
-                {vi ? 'Trang sản phẩm' : 'Product site'}
-                <Icon name="ArrowUpRight" size={18} />
-              </a>
-            )}
-          </div>
-        </div>
-        <div class="lg:col-span-7">
-          <ProjectVisual id={p.id} />
-        </div>
-      </div>
-    </article>
-  ))}
-</section>
+<h2 id="du-an" class="sr-only">
+  {vi ? 'Dự án' : 'Projects'}
+</h2>
+<a href={link(app)} class="tile shot min-h-[27rem] lg:col-span-4 lg:row-span-2">
+  <span class="phones" aria-hidden="true">
+    <span class="mock" set:html={phone('home', lang, FIXED_COLORS)} />
+    <span class="mock" set:html={phone('quiz', lang, FIXED_COLORS)} />
+  </span>
+  <span class="shot-text">
+    <span>
+      <span class="block text-sm text-dim">{app.kind[lang]}</span>
+      <span class="mt-1 block text-2xl font-bold">{app.title[lang]}</span>
+    </span>
+    <Icon name="ArrowUpRight" size={26} class="arrow" />
+  </span>
+</a>
+
+<TechStrip />
+
+<a href={link(lms)} class="tile shot shot-blue min-h-80 lg:col-span-4">
+  <span class="board mock" aria-hidden="true" set:html={dashboard(lang, FIXED_COLORS)} />
+  <span class="shot-text">
+    <span>
+      <span class="block text-sm">{lms.kind[lang]}</span>
+      <span class="mt-1 block text-2xl font-bold">{lms.title[lang]}</span>
+    </span>
+    <Icon name="ArrowUpRight" size={26} class="arrow" />
+  </span>
+</a>
+
+<a href={link(arka)} class="tile shot min-h-80 lg:col-span-4">
+  <img
+    class="editor"
+    src="/media/arka/editor.webp"
+    alt=""
+    width="1600"
+    height="960"
+    loading="lazy"
+  />
+  <span class="shot-text">
+    <span>
+      <span class="block text-sm text-dim">{arka.kind[lang]}</span>
+      <span class="mt-1 block text-2xl font-bold">{arka.title[lang]}</span>
+    </span>
+    <Icon name="ArrowUpRight" size={26} class="arrow" />
+  </span>
+</a>

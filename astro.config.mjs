@@ -14,7 +14,7 @@ export default defineConfig({
       provider: fontProviders.google(),
       name: 'Be Vietnam Pro',
       cssVariable: '--font-text',
-      weights: [400, 500, 700, 800, 900],
+      weights: [300, 400, 500, 700, 800, 900],
       styles: ['normal'],
       subsets: ['latin', 'vietnamese'],
       fallbacks: ['system-ui', 'sans-serif'],

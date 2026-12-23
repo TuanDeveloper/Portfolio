@@ -10,14 +10,14 @@ const slots = [
 const dots = ['bg-violet', 'bg-mint', 'bg-warm', 'bg-violet', 'bg-mint'];
 ---
 
-<div class="wrap" aria-hidden="true">
-  <div class="mx-auto grid max-w-3xl grid-cols-3 rounded-full border border-line bg-raise/70 px-3 sm:grid-cols-5">
+<div class="tile lg:col-span-8" aria-hidden="true">
+  <div class="grid grid-cols-3 px-3 sm:grid-cols-5">
     {slots.map((names, i) => (
       <div class:list={['slot h-13 overflow-hidden', i > 2 && 'max-sm:hidden']}>
         <div class="roll" style={`animation-delay: ${i * 0.16}s`}>
           {[...names, names[0]].map((n) => (
-            <span class="flex h-13 items-center justify-center gap-2 text-sm font-bold whitespace-nowrap sm:text-base">
-              <span class:list={['size-1.5 rounded-full', dots[i]]} />
+            <span class="flex h-13 items-center justify-center gap-2 font-medium whitespace-nowrap sm:text-lg">
+              <span class:list={['size-2 rotate-45', dots[i]]} />
               {n}
             </span>
           ))}

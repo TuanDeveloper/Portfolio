@@ -1,4 +1,4 @@
-/** Script chung: đổi sáng/tối, menu điện thoại, đoạn văn sáng dần, video tự chạy khi thấy. */
+/** Script chung: đổi sáng/tối, menu điện thoại, video tự chạy khi thấy. */
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 root.classList.add('js');
@@ -29,28 +29,6 @@ const setMenu = (open: boolean) => {
 menuBtn?.addEventListener('click', () => setMenu(!!menu?.hidden));
 menu?.addEventListener('click', (e) => (e.target as Element).closest('a') && setMenu(false));
 addEventListener('keydown', (e) => e.key === 'Escape' && setMenu(false));
-
-const lit = document.querySelector<HTMLElement>('.lit');
-if (lit && !reduced) {
-  const words = Array.from(lit.querySelectorAll('span'));
-  let queued = false;
-  const paint = () => {
-    queued = false;
-    const r = lit.getBoundingClientRect();
-    const k = (innerHeight * 0.85 - r.top) / (r.height + innerHeight * 0.3);
-    words.forEach((w, i) => {
-      const on = Math.min(1, Math.max(0, k * words.length - i));
-      w.style.setProperty('--on', on.toFixed(2));
-    });
-  };
-  const queue = () => {
-    if (!queued) requestAnimationFrame(paint);
-    queued = true;
-  };
-  addEventListener('scroll', queue, { passive: true });
-  addEventListener('resize', queue);
-  paint();
-}
 
 if (!reduced) {
   const io = new IntersectionObserver((items) =>
@@ -88,7 +66,9 @@ if (!reduced) {
     { rootMargin: '0px 0px -6% 0px' },
   );
   document
-    .querySelectorAll('main h2:not(.card h2), main .card:not(.panel .card), main figure')
+    .querySelectorAll(
+      'main h2:not(.card h2, .tile h2, .sr-only), main .card, main .tile, main figure',
+    )
     .forEach((el) => {
       if (el.getBoundingClientRect().top < innerHeight) return;
       el.classList.add('wait');

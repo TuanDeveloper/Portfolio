@@ -1,6 +1,6 @@
 /**
  * Cảnh 3D ở đầu trang chủ (three.js): một vòng thẻ dự án dọc 9:16 xoay quanh lõi phát sáng có logo TT,
- * nền hạt sao, nghiêng theo chuột và đẩy máy quay theo cuộn trang.
+ * nền hạt sao, nghiêng theo chuột.
  * Tự tạm dừng khi ra khỏi màn hình; người tắt chuyển động chỉ thấy một khung tĩnh.
  */
 import * as THREE from 'three';
@@ -46,6 +46,7 @@ function start(el: HTMLElement) {
 
   // ---------- lõi phát sáng: quả cầu fresnel + khung đa diện ----------
   const core = new THREE.Group();
+  core.scale.setScalar(1.35);
   scene.add(core);
   const fresnel = new THREE.ShaderMaterial({
     transparent: true,
@@ -301,13 +302,6 @@ function start(el: HTMLElement) {
     },
     { passive: true },
   );
-  let scrollK = 0;
-  const onScroll = () => {
-    const r = el.getBoundingClientRect();
-    scrollK = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height)));
-  };
-  addEventListener('scroll', onScroll, { passive: true });
-  onScroll();
 
   function resize() {
     const w = el.clientWidth;
@@ -325,20 +319,12 @@ function start(el: HTMLElement) {
     const t = (performance.now() - t0) / 1000;
     mouse.x += (mouse.tx - mouse.x) * 0.05;
     mouse.y += (mouse.ty - mouse.y) * 0.05;
-    const mobile = small();
-    // máy quay: trên điện thoại lùi xa hơn; cuộn xuống thì đẩy vào và hạ thấp
-    const baseZ = mobile ? 17 : 11.5;
-    camera.position.set(
-      mouse.x * 1.2 + (mobile ? 0 : -2.2),
-      1.6 - mouse.y * 0.8 - scrollK * 1.5,
-      baseZ - scrollK * 4,
-    );
-    camera.lookAt(mobile ? 0 : -1.4, 0.2 - scrollK * 0.6, 0);
-    core.position.x = mobile ? 0 : 3.2;
-    ring.position.x = core.position.x;
-    core.position.y = ring.position.y = mobile ? -4.6 : 0;
+    // cả vòng thẻ nằm trong ô; ô hẹp thì lùi máy quay để không bị cắt hai bên
+    const z = Math.max(14.5, 15.5 / Math.min(1.1, camera.aspect));
+    camera.position.set(mouse.x * 1.4, 3 - mouse.y * 0.9, z);
+    camera.lookAt(0, 0, 0);
 
-    spin += 0.0022 + scrollK * 0.01;
+    spin += 0.0022;
     ring.rotation.y = spin;
     fresnel.uniforms.uTime!.value = t;
     shell.rotation.set(t * 0.12, t * 0.18, 0);

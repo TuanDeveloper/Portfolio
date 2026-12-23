@@ -1,5 +1,8 @@
 ---
+/** Hàng đầu của lưới: ô tiêu đề có cảnh 3D, ô giới thiệu, ô dẫn tới dự án và ba ô thành quả. */
 import Icon from './Icon.astro';
+import Mark from './Mark.astro';
+import { CONTACTS } from '@/config/site';
 import { FIXED_COLORS, phone, toDataUri, type PhoneScreen } from '@/data/mocks';
 import { techCards } from '@/data/tech-cards';
 import { langOf, pick } from '@/i18n';
@@ -19,99 +22,122 @@ const cards = [
   toDataUri(tech.web),
   app('home'),
 ];
+const email = CONTACTS.find((c) => c.icon === 'Mail')!;
+const github = CONTACTS.find((c) => c.icon === 'CodeXml')!;
 const T = pick(lang, {
   vi: {
     role: 'AI Developer, giảng viên lập trình',
-    a: 'Tôi là Tuấn Trần.',
-    b: 'Tôi làm',
+    lines: ['Tôi là Tuấn Trần.', 'Tôi làm', 'từ ý tưởng', 'đến thành phẩm.'],
     rot: ['app di động', 'hệ thống web', 'sản phẩm AI'],
-    c: 'từ ý tưởng đến thành phẩm.',
+    about: 'Giới thiệu',
     lead: 'Tôi là lập trình viên và cũng là giảng viên. Tôi từng làm Developer tại TMA Solutions và MISA. Hiện tại, tôi phát triển sản phẩm AI, app di động và hệ thống web, đồng thời dạy và dẫn dắt thế hệ lập trình viên mới ở Rikkei Education và RikkeiSoft.',
+    cta: 'Sản phẩm tôi đã làm',
     work: 'Xem dự án',
-    contact: 'Liên hệ',
     facts: [
-      ['App di động', 'App học tiếng Trung'],
-      ['Hệ thống LMS học trực tuyến', 'Hơn 3.000 học viên'],
-      ['Tool AI Arka Interactive', 'Hơn 100 khách hàng'],
+      ['Tiếng Trung', 'App di động học tiếng Trung'],
+      ['3.000+', 'Học viên trên hệ thống LMS'],
+      ['100+', 'Khách hàng của Arka Interactive'],
     ],
   },
   en: {
     role: 'AI Developer, programming lecturer',
-    a: 'I’m Tuấn Trần.',
-    b: 'I build',
+    lines: ['I’m Tuấn Trần.', 'I build', 'from idea to', 'finished product.'],
     rot: ['mobile apps', 'web platforms', 'AI products'],
-    c: 'from idea to finished product.',
+    about: 'About',
     lead: 'I am a software engineer and a lecturer. I worked as a developer at TMA Solutions and MISA. Today, I develop AI products, mobile apps and web platforms, while teaching and mentoring the next generation of developers at Rikkei Education and RikkeiSoft.',
+    cta: 'Products I have built',
     work: 'See projects',
-    contact: 'Contact',
     facts: [
-      ['Mobile app', 'Chinese learning app'],
-      ['Online learning platform', 'Over 3,000 students'],
-      ['Arka Interactive, AI tool', 'Over 100 customers'],
+      ['Chinese', 'Mobile app for learning Chinese'],
+      ['3,000+', 'Students on the LMS platform'],
+      ['100+', 'Arka Interactive customers'],
     ],
   },
 });
 ---
 
-<section class="relative isolate flex min-h-[100svh] items-center overflow-hidden pt-24 pb-16">
-  <div class="grid-bg absolute inset-0 -z-20"></div>
-  <div
-    class="glow -top-60 -left-60 -z-20 size-[52rem] [--tone:var(--color-violet)]"
-    data-parallax="0.3"
-  ></div>
-  <div
-    class="glow top-1/4 -right-60 -z-20 size-[46rem] opacity-70 [--tone:var(--color-mint)]"
-    data-parallax="-0.2"
-  ></div>
+<section class="tile flex flex-col lg:col-span-8 lg:row-span-2 lg:min-h-[29rem]">
+  <div class="relative z-10 p-6 sm:p-9">
+    <p class="inline-flex items-center gap-2.5 text-sm font-medium text-dim">
+      <span class="size-2 rounded-full bg-mint"></span>
+      {T.role}
+    </p>
+    <h1 class="mt-6 text-[2.1rem] !leading-[1.12] font-light sm:text-[3.4rem]">
+      {T.lines[0]} <br />
+      {T.lines[1]} <br />
+      <span class="sr-only">{T.rot.join(', ')}</span>
+      <span
+        class="typer inline-block pl-[0.7em] font-bold"
+        data-words={JSON.stringify(T.rot)}
+        aria-hidden="true"
+      >
+        <span>{T.rot[0]}</span>
+        <i></i>
+      </span>{' '}
+      <br />
+      {T.lines[2]} <br />
+      {T.lines[3]}
+    </h1>
+  </div>
   <div
     id="hero-scene"
-    class="absolute inset-0 -z-10 opacity-0 transition-opacity duration-[1600ms] [&.is-ready]:opacity-100"
+    class="pointer-events-none h-72 opacity-0 transition-opacity duration-[1200ms] sm:h-96 lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[58%] [&.is-ready]:opacity-100"
     data-posters={JSON.stringify(cards)}
     aria-hidden="true"
   ></div>
-  <div class="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-48 bg-gradient-to-b from-transparent to-bg"></div>
-  <div class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-bg/80 via-bg/55 to-bg/10 lg:bg-gradient-to-r lg:from-bg/90 lg:via-bg/45 lg:to-transparent"></div>
-
-  <div class="wrap">
-    <div class="max-w-[48rem]">
-      <p class="inline-flex items-center gap-2.5 rounded-full border border-line bg-fg/5 px-4 py-1.5 text-sm font-bold text-violet-ink">
-        <span class="relative flex size-2">
-          <span class="absolute size-full animate-ping rounded-full bg-mint opacity-75"></span>
-          <span class="relative size-2 rounded-full bg-mint"></span>
-        </span>
-        {T.role}
-      </p>
-      <h1 class="mt-6 text-4xl sm:text-5xl lg:text-[3.4rem]">
-        {T.a} <br />
-        {T.b} <span class="sr-only">{T.rot.join(', ')}</span>
-        <span class="typer" data-words={JSON.stringify(T.rot)} aria-hidden="true">
-          <span class="text-gradient">{T.rot[0]}</span>
-          <i></i>
-        </span>{' '}
-        <br class="max-sm:hidden" />
-        {T.c}
-      </h1>
-      <p class="mt-6 max-w-xl leading-relaxed text-dim sm:text-lg">{T.lead}</p>
-      <div class="mt-9 flex flex-wrap items-center gap-3">
-        <a href="#du-an" class="block-btn shine rise" style="--i:0" data-magnetic>
-          {T.work}
-          <Icon name="ArrowDown" size={18} class="nudge" />
-        </a>
-        <a href="#lien-he" class="go rise" style="--i:1" data-magnetic>
-          {T.contact}
-        </a>
-      </div>
-      <dl class="mt-12 grid max-w-2xl facts relative gap-6 pt-7 sm:grid-cols-3 sm:gap-5">
-        {T.facts.map(([k, v], i) => (
-          <div class="fact rise" style={`--i:${i + 3}`}>
-            <dt class="text-sm text-dim">{k}</dt>
-            <dd class="mt-1 font-bold">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+  <div class="h-16 lg:hidden"></div>
+  <div class="notch">
+    <a href={email.href} class="mail" data-magnetic>
+      <span class="truncate">{email.value}</span>
+      <Icon name="ArrowUpRight" size={18} class="shrink-0" />
+    </a>
   </div>
 </section>
+
+<section id="gioi-thieu" class="tile p-6 lg:col-span-4">
+  <h2 class="sr-only">{T.about}</h2>
+  <div class="flex items-center gap-3">
+    <span class="grid size-11 place-items-center rounded-full bg-fg/[0.07]">
+      <Mark />
+    </span>
+    <p class="leading-tight">
+      <span class="block font-bold">Tuấn Trần</span>
+      <span class="text-sm text-dim">@tuanmentor</span>
+    </p>
+    <a
+      href={github.href}
+      target="_blank"
+      rel="noopener"
+      aria-label="GitHub"
+      class="ml-auto grid size-11 place-items-center rounded-full text-dim transition-colors hover:bg-fg/[0.07] hover:text-fg"
+    >
+      <Icon name="CodeXml" size={20} />
+    </a>
+  </div>
+  <p class="mt-4 leading-relaxed text-dim">{T.lead}</p>
+</section>
+
+<section class="tile grid min-h-44 place-items-center p-6 text-center lg:col-span-4">
+  <div class="cta-art" aria-hidden="true">
+    {[tech.code, tech.market, tech.ai].map((svg) => (
+      <img src={toDataUri(svg)} alt="" width="360" height="640" />
+    ))}
+  </div>
+  <div class="relative">
+    <h2 class="text-xl font-bold">{T.cta}</h2>
+    <a href="#du-an" class="block-btn shine mt-4" data-magnetic>
+      {T.work}
+      <Icon name="ArrowDown" size={18} class="nudge" />
+    </a>
+  </div>
+</section>
+
+{T.facts.map(([n, t], i) => (
+  <p class="tile fact flex flex-col justify-between gap-3 p-6 lg:col-span-4" style={`--i:${i}`}>
+    <span class="text-4xl font-bold tracking-tight">{n}</span>
+    <span class="fact-text">{t}</span>
+  </p>
+))}
 <script>
   import '@/scripts/hero-scene';
 </script>
