@@ -1,0 +1,165 @@
+/** Nhân vật của khách, người đi bộ và robot dẫn đường. */
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+export interface Look {
+  top: number;
+  pants: number;
+  hair: number;
+  skin: number;
+  bag?: number;
+}
+export class Avatar {
+  readonly root = new THREE.Group();
+  private body = new THREE.Group();
+  private legs: THREE.Group[] = [];
+  private arms: THREE.Group[] = [];
+  private bag = new THREE.Group();
+  private phase = 0;
+  private pace = 0;
+
+  constructor(look: Look, shadow = true) {
+    const mat = (c: number, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
+    const top = mat(look.top);
+    const skin = mat(look.skin, 0.6);
+    const pants = mat(look.pants);
+    const hair = mat(look.hair, 0.5);
+    const shoe = mat(0xf4f6fa, 0.5);
+    const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
+      const o = new THREE.Mesh(g, m);
+      o.position.set(x, y, z);
+      o.castShadow = shadow;
+      return o;
+    };
+    this.root.add(this.body);
+    const torso = put(new THREE.CapsuleGeometry(0.25, 0.3, 6, 16), top, 0, 0.93, 0);
+    torso.scale.z = 0.85;
+    const head = put(new THREE.SphereGeometry(0.31, 28, 22), skin, 0, 1.55, 0.02);
+    head.scale.set(1, 0.98, 0.96);
+    const cap = put(
+      new THREE.SphereGeometry(0.335, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52),
+      hair,
+      0,
+      1.58,
+      -0.02,
+    );
+    cap.rotation.x = -0.38;
+    const hood = put(new THREE.TorusGeometry(0.2, 0.075, 10, 22), top, 0, 1.25, -0.03);
+    hood.rotation.x = Math.PI / 2 + 0.25;
+    this.body.add(torso, head, cap, hood);
+    const eye = new THREE.MeshBasicMaterial({ color: 0x14161f });
+    for (const s of [-1, 1]) {
+      const e = put(new THREE.SphereGeometry(0.036, 10, 10), eye, s * 0.115, 1.53, 0.305);
+      e.scale.y = 1.35;
+      e.castShadow = false;
+      const leg = new THREE.Group();
+      leg.position.set(s * 0.125, 0.62, 0);
+      const foot = put(new RoundedBoxGeometry(0.17, 0.12, 0.29, 2, 0.05), shoe, 0, -0.55, 0.05);
+      leg.add(put(new THREE.CapsuleGeometry(0.1, 0.34, 4, 10), pants, 0, -0.24, 0), foot);
+      const arm = new THREE.Group();
+      arm.position.set(s * 0.29, 1.14, 0);
+      arm.rotation.z = s * 0.16;
+      arm.add(
+        put(new THREE.CapsuleGeometry(0.075, 0.3, 4, 10), top, 0, -0.2, 0),
+        put(new THREE.SphereGeometry(0.08, 10, 10), skin, 0, -0.44, 0),
+      );
+      this.legs.push(leg);
+      this.arms.push(arm);
+      this.body.add(e, leg, arm);
+    }
+    if (look.bag) {
+      this.body.add(this.bag);
+      this.bag.add(
+        put(new RoundedBoxGeometry(0.4, 0.46, 0.2, 3, 0.07), mat(look.bag), 0, 0.98, -0.29),
+      );
+      const strip = put(
+        new THREE.BoxGeometry(0.24, 0.045, 0.02),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7cc1fe).multiplyScalar(2.2) }),
+        0,
+        1.05,
+        -0.395,
+      );
+      strip.castShadow = false;
+      this.bag.add(strip);
+    }
+  }
+  /** Ngồi xuống: `k` từ 0 (đứng) đến 1 (ngồi hẳn), `y` là độ cao so với lúc đứng. */
+  sit(k = 1, y = -0.12) {
+    this.legs.forEach((l) => (l.rotation.x = -1.45 * k));
+    this.arms.forEach((a) => (a.rotation.x = -0.95 * k));
+    this.body.position.y = y * k;
+    this.body.rotation.x = 0;
+  }
+  /** Cất ba lô khi ngồi tựa ghế. */
+  carry(on: boolean) {
+    this.bag.visible = on;
+  }
+  /** `speed` mét/giây. */
+  walk(speed: number, dt: number) {
+    this.pace += (Math.min(1, speed / 5) - this.pace) * Math.min(1, dt * 10);
+    this.phase += dt * (5 + speed * 1.15);
+    const s = Math.sin(this.phase) * 0.85 * this.pace;
+    this.legs[0]!.rotation.x = s;
+    this.legs[1]!.rotation.x = -s;
+    this.arms[0]!.rotation.x = -s * 0.8;
+    this.arms[1]!.rotation.x = s * 0.8;
+    this.body.position.y =
+      Math.abs(Math.cos(this.phase)) * 0.07 * this.pace +
+      Math.sin(this.phase * 0.35) * 0.012 * (1 - this.pace);
+    this.body.rotation.x = 0.1 * this.pace;
+  }
+}
+
+export class Robot {
+  readonly root = new THREE.Group();
+  private eyes: THREE.Mesh[] = [];
+  private ring: THREE.Mesh;
+  private happy = 0;
+
+  constructor() {
+    const white = new THREE.MeshStandardMaterial({
+      color: 0xeaf1ff,
+      roughness: 0.25,
+      metalness: 0.15,
+      emissive: 0x20304f,
+    });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0a1020, roughness: 0.15 });
+    const glow = (c: number, k: number) =>
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k) });
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.36, 32, 24), white);
+    head.scale.set(1.12, 0.94, 1);
+    head.castShadow = true;
+    const face = new THREE.Mesh(new THREE.SphereGeometry(0.32, 28, 20), dark);
+    face.scale.set(1.02, 0.72, 0.6);
+    face.position.z = 0.2;
+    this.root.add(head, face);
+    for (const s of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.07, 4, 10), glow(0x7cc1fe, 2.6));
+      e.position.set(s * 0.115, 0.01, 0.385);
+      this.eyes.push(e);
+      const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 18), white);
+      ear.rotation.z = Math.PI / 2;
+      ear.position.x = s * 0.42;
+      this.root.add(e, ear);
+    }
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.2, 6), white);
+    stem.position.y = 0.42;
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 12), glow(0xff6a3d, 2.4));
+    tip.position.y = 0.55;
+    this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.022, 8, 36), glow(0x7058fd, 2.6));
+    this.ring.rotation.x = Math.PI / 2;
+    this.ring.position.y = -0.44;
+    this.root.add(stem, tip, this.ring);
+  }
+  cheer() {
+    this.happy = 1.2;
+  }
+  tick(t: number, dt: number) {
+    this.happy = Math.max(0, this.happy - dt);
+    const blink = t % 3.7 < 0.13 ? 0.12 : 1;
+    this.eyes.forEach((e) => (e.scale.y = blink));
+    this.ring.scale.setScalar(1 + Math.sin(t * 4) * 0.08);
+    this.root.rotation.z = Math.sin(t * 1.7) * 0.06;
+    this.root.rotation.x = this.happy ? Math.sin(this.happy * 14) * 0.25 : 0;
+  }
+}

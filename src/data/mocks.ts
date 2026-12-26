@@ -15,11 +15,11 @@ export interface MockColors {
   on: string;
 }
 const CSS_COLORS: MockColors = {
-  bg: '#0b1218',
-  card: '#17222a',
-  line: '#2c3a45',
+  bg: '#0b1030',
+  card: '#18224f',
+  line: '#2e3b7c',
   text: '#ffffff',
-  dim: '#a7b1ba',
+  dim: '#b0bbe6',
   brand: 'var(--color-violet)',
   accent: '#7cc1fe',
   sun: '#ea9e15',
@@ -37,19 +37,6 @@ export type PhoneScreen = 'home' | 'lesson' | 'quiz' | 'schedule' | 'grades';
 
 /** Màu cố định cho ảnh trong cảnh 3D (ảnh không đọc được biến CSS). */
 export const FIXED_COLORS: MockColors = { ...CSS_COLORS, brand: '#1d59fd' };
-
-/** Bản nền trắng, nhấn cam cho ô LMS ở trang chủ. */
-export const ORANGE_COLORS: MockColors = {
-  bg: '#ffffff',
-  card: '#f3f5f7',
-  line: '#dbe0e5',
-  text: '#0f171d',
-  dim: '#5b6670',
-  brand: '#ff4c22',
-  accent: '#0f171d',
-  sun: '#ffae98',
-  on: '#ffffff',
-};
 
 export const toDataUri = (svg: string) =>
   `data:image/svg+xml,${encodeURIComponent(svg.replace('var(--font-text), ', ''))}`;

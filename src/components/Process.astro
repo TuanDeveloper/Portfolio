@@ -1,0 +1,18 @@
+---
+/** Cách làm việc: bốn bước trên một vạch sáng. Nội dung ở data/home.ts. */
+import { STEPS } from '@/data/home';
+import { langOf } from '@/i18n';
+const lang = langOf(Astro.url);
+---
+
+<section id="cach-lam" class="wrap" data-mo>
+  <h2 class="sr-only">{lang === 'vi' ? 'Cách làm việc' : 'How it works'}</h2>
+  <ol class="steps">
+    {STEPS.map((s, i) => (
+      <li style={`--i:${i}`}>
+        <h3>{s[lang][0]}</h3>
+        <p>{s[lang][1]}</p>
+      </li>
+    ))}
+  </ol>
+</section>

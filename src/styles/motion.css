@@ -1,0 +1,627 @@
+/* Chuyển động từng khu vực. Lớp pre / in / live do scripts/motion.ts gắn. */
+
+/* ---------- băng chuyền công nghệ ---------- */
+.belt {
+  display: flex;
+  width: max-content;
+}
+.belt ul {
+  display: flex;
+  flex: none;
+}
+.belt li {
+  padding-right: 2.6rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .belt,
+  .belt ul {
+    width: auto;
+    flex: 1;
+    flex-wrap: wrap;
+  }
+  .belt ul[aria-hidden] {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* đang chờ thì ẩn ngay, chỉ lúc hiện ra mới có chuyển động */
+  .pre,
+  .pre * {
+    transition: none !important;
+  }
+
+  /* ---------- 2. tivi: bật lên như tivi thật, bấm thì chuyển kênh ---------- */
+  .pre .tv {
+    opacity: 0;
+  }
+  .in .tv {
+    animation: tv-on 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  /* chớp trắng lúc bật: chỉ đổi độ trong, card đồ họa không phải tính lại màu */
+  .tv::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    background: #dff6ff;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .in .tv::after {
+    animation: flash 0.85s linear;
+  }
+  .tv > .on {
+    animation: channel 0.5s steps(7) both;
+  }
+  .live .tv .full {
+    animation: drift 16s ease-in-out infinite alternate;
+  }
+  .live .tv .phones .mock {
+    animation: bob 4.5s ease-in-out infinite;
+  }
+  .live .tv .phones .mock:nth-child(2) {
+    animation-delay: -1.5s;
+  }
+  .live .tv .phones .mock:nth-child(3) {
+    animation-delay: -3s;
+  }
+  .live .tv .board .mock {
+    animation: scan 11s ease-in-out infinite alternate;
+  }
+  .live .tv .says p {
+    animation: sway 6s ease-in-out infinite alternate;
+  }
+  .live .tv .says p:nth-child(2) {
+    animation-direction: alternate-reverse;
+  }
+  .jobs > * {
+    transition:
+      translate 0.8s var(--ease-expo) calc(var(--i, 0) * 70ms),
+      opacity 0.5s calc(var(--i, 0) * 70ms);
+  }
+  .pre .jobs > * {
+    opacity: 0;
+    translate: -4rem 0;
+  }
+  .jobs summary {
+    transition:
+      color 0.2s,
+      translate 0.3s var(--ease-expo);
+  }
+  .jobs summary:hover {
+    translate: 0.5rem 0;
+  }
+  .jobs [open] > :not(summary) {
+    animation: unfold 0.45s var(--ease-expo) both;
+  }
+
+  /* chữ dịch vụ: tiêu đề có vệt sáng lướt qua, mục đang mở có vạch thời gian chạy bên dưới */
+  .live .shine {
+    background: linear-gradient(100deg, #fff 42%, var(--glow) 48%, var(--hot) 54%, #fff 60%) 0 0 /
+      300%;
+    background-clip: text;
+    color: transparent;
+    animation: shine 4.5s linear infinite;
+  }
+  .jobs summary span {
+    position: relative;
+  }
+  .jobs summary span::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -0.3rem;
+    height: 3px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--hot), var(--glow));
+    scale: 0 1;
+    transform-origin: 0 50%;
+    transition: scale 0.35s var(--ease-expo);
+  }
+  .jobs [open] summary span::after {
+    scale: 1;
+  }
+  .live.in .auto [open] summary span::after {
+    animation: wait-bar 4.5s linear both;
+  }
+  .auto:hover [open] summary span::after,
+  .auto:focus-within [open] summary span::after {
+    animation-play-state: paused !important;
+  }
+  .jobs [open] summary svg {
+    animation: pop 0.6s cubic-bezier(0.3, 1.8, 0.5, 1);
+  }
+  .jobs {
+    interpolate-size: allow-keywords;
+  }
+  .jobs details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 0.5s var(--ease-expo),
+      content-visibility 0.5s allow-discrete;
+  }
+  .jobs [open]::details-content {
+    height: auto;
+  }
+
+  /* ---------- 3. cách làm việc: vạch sáng chạy tới đâu, chữ hiện tới đó ---------- */
+  .steps {
+    position: relative;
+  }
+  .steps li {
+    clip-path: inset(-1rem 0 -1rem -1rem);
+    transition: clip-path 0.55s linear calc(var(--i, 0) * 0.5s);
+  }
+  .pre .steps li {
+    clip-path: inset(-1rem 100% -1rem -1rem);
+  }
+  .steps::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto auto -0.2rem;
+    width: 0.55rem;
+    height: 100%;
+    background: linear-gradient(transparent, #fff 25%, #fff 75%, transparent) 0 0 / 100% 3.5rem
+      no-repeat;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .live.in .steps::after,
+  .live:not(.pre) .steps::after {
+    animation: run-down 4.5s ease-in-out 2.4s infinite;
+  }
+  @media (width >= 64rem) {
+    .steps {
+      container-type: inline-size;
+    }
+    .steps::after {
+      inset: -0.16rem auto auto 0;
+      width: 7rem;
+      height: 0.5rem;
+      background: linear-gradient(90deg, transparent, var(--glow) 30%, #fff 60%, transparent);
+    }
+    .live.in .steps::after,
+    .live:not(.pre) .steps::after {
+      animation-name: run-across;
+    }
+  }
+
+  /* ---------- 4. tường ảnh: đèn chớp rồi sáng, đèn rọi theo chuột ---------- */
+  .pre:is(.scene-me) > :is(picture, img) {
+    opacity: 0.06;
+  }
+  .in:is(.scene-me) > :is(picture, img) {
+    animation: lamp 1.5s linear both;
+  }
+  .scene-me .scene-text > * {
+    transition:
+      translate 1s var(--ease-expo) 0.9s,
+      opacity 0.8s 0.9s;
+  }
+  .pre .scene-text > :is(p, h2, dl) {
+    translate: 0 2rem;
+    opacity: 0;
+  }
+  /* tên như biển đèn: từng chữ lật xuống rồi sáng lần lượt */
+  .sign span {
+    display: inline-block;
+    white-space: pre;
+    transform-origin: 50% 0;
+  }
+  .in .sign span {
+    animation: hang-letter 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) calc(1s + var(--i) * 0.08s) backwards;
+  }
+  .live .sign span {
+    text-shadow: 0 0 1.6rem rgb(79 224 255 / 0.35);
+  }
+  .live.in .sign span {
+    animation:
+      hang-letter 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) calc(1s + var(--i) * 0.08s) backwards,
+      glow-letter 3.6s ease-in-out calc(2.4s + var(--i) * 0.16s) infinite;
+  }
+  .facts div {
+    position: relative;
+    padding-top: 1rem;
+  }
+  .facts div::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 3px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, var(--hot), var(--glow));
+    transform-origin: 0 50%;
+    transition: scale 1.5s var(--ease-expo) 1s;
+  }
+  .pre .facts div::before {
+    scale: 0 1;
+  }
+  .scene-me::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: radial-gradient(
+      17rem circle at var(--lx, -20rem) var(--ly, 0),
+      rgb(255 205 150 / 0.2),
+      transparent
+    );
+    opacity: 0;
+    transition: opacity 0.4s;
+    pointer-events: none;
+  }
+  .scene-me:hover::before {
+    opacity: 1;
+  }
+
+  /* ---------- 5. đồ nghề: hai băng chuyền chạy ngược nhau ---------- */
+  .belt ul {
+    animation: belt 60s linear infinite paused;
+  }
+  .belt:nth-child(even) ul {
+    animation-direction: reverse;
+  }
+  .live .belt ul {
+    animation-play-state: running;
+  }
+  .live .belts:hover ul {
+    animation-play-state: paused;
+  }
+
+  /* ---------- 6. Bíp: bay vào, lơ lửng, khung thoại bật ra ---------- */
+  .faq img {
+    transition: transform 0.35s ease-out;
+  }
+  .in.faq img {
+    animation: fly-in 1.2s cubic-bezier(0.25, 1.2, 0.4, 1) both;
+  }
+  .live.faq .bot {
+    animation: hover-bot 3.8s ease-in-out infinite;
+  }
+  .bubble {
+    transform-origin: 0 50%;
+    transition:
+      scale 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 0.6s,
+      opacity 0.2s 0.6s;
+  }
+  .faq li {
+    transition: opacity 0.6s calc(1.2s + var(--i, 0) * 0.13s);
+  }
+  .pre.faq :is(img, .bubble, li) {
+    opacity: 0;
+  }
+  .pre .bubble {
+    scale: 0.3;
+  }
+
+  /* ---------- 7. liên hệ: tấm kính xoay vào, điện thoại khởi động, viền sáng chạy vòng ---------- */
+  .kiosk .app {
+    transition: scale 0.25s;
+  }
+  .kiosk li {
+    transition:
+      scale 0.55s cubic-bezier(0.3, 1.7, 0.5, 1) calc(0.35s + var(--i, 0) * 85ms),
+      opacity 0.2s calc(0.35s + var(--i, 0) * 85ms);
+  }
+  .pre .kiosk li {
+    scale: 0;
+    opacity: 0;
+  }
+  .kiosk a:hover .app {
+    animation: ring 0.5s ease-in-out;
+  }
+  .glass {
+    transform-origin: 100% 50%;
+    transition:
+      transform 1.1s var(--ease-expo),
+      opacity 0.5s;
+  }
+  .pre .glass {
+    opacity: 0;
+    transform: perspective(90rem) rotateY(-55deg);
+  }
+  /* vệt sáng chạy dọc viền: chỉ dời một mảnh nhỏ, không vẽ lại cả khung */
+  .glass::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 5rem;
+    height: 4px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, transparent, var(--hot) 45%, #fff 92%, transparent);
+    offset-path: border-box;
+    pointer-events: none;
+  }
+  .live .glass::before {
+    animation: spin 7s linear infinite;
+  }
+
+  /* ---------- trang dự án ---------- */
+  .p-title {
+    animation: wipe 1s var(--ease-expo) both;
+  }
+  .p-show {
+    perspective: 80rem;
+  }
+  .p-show > * {
+    transform-origin: 50% 100%;
+    animation: stand-up 1.3s var(--ease-expo) 0.2s both;
+  }
+  .p-show[data-kind='mobile'] > * {
+    animation: none;
+  }
+  .p-show[data-kind='mobile'] .mock {
+    animation: deal 1s var(--ease-expo) 0.2s both;
+  }
+  .p-show[data-kind='mobile'] .mock:nth-child(1) {
+    --from: 105%;
+    --tilt: 14deg;
+  }
+  .p-show[data-kind='mobile'] .mock:nth-child(3) {
+    --from: -105%;
+    --tilt: -14deg;
+  }
+  .p-done li {
+    transition:
+      translate 0.7s var(--ease-expo) calc(var(--i, 0) * 0.11s),
+      opacity 0.5s calc(var(--i, 0) * 0.11s);
+  }
+  .pre .p-done li {
+    opacity: 0;
+    translate: 5rem 0;
+  }
+  .p-how > div {
+    transform-origin: 0 0;
+    transition:
+      rotate 0.9s var(--ease-expo) calc(var(--i, 0) * 0.16s),
+      opacity 0.5s calc(var(--i, 0) * 0.16s);
+  }
+  .pre .p-how > div {
+    rotate: 7deg;
+    opacity: 0;
+  }
+  .p-films figure {
+    transition:
+      transform 0.9s var(--ease-expo) calc(var(--i, 0) * 0.12s),
+      opacity 0.3s calc(var(--i, 0) * 0.12s);
+  }
+  .pre .p-films figure {
+    opacity: 0;
+    transform: perspective(60rem) rotateY(90deg);
+  }
+  .p-next svg {
+    animation: nudge 1.6s ease-in-out infinite;
+  }
+
+  /* ---------- trang không tìm thấy ---------- */
+  .lost h1 {
+    animation: sway 3.5s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@keyframes wait-bar {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1;
+  }
+}
+@keyframes pop {
+  from {
+    scale: 0.3;
+    rotate: -40deg;
+  }
+}
+@keyframes hang-letter {
+  from {
+    opacity: 0;
+    transform: perspective(20rem) rotateX(-110deg);
+  }
+}
+@keyframes glow-letter {
+  0%,
+  40%,
+  100% {
+    color: #fff;
+  }
+  15% {
+    color: var(--glow);
+  }
+}
+@keyframes tv-on {
+  0% {
+    opacity: 1;
+    scale: 0.02 0.008;
+  }
+  40% {
+    scale: 1 0.008;
+  }
+  75%,
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes flash {
+  0%,
+  40% {
+    opacity: 1;
+  }
+}
+@keyframes channel {
+  0% {
+    translate: -6% 0;
+    clip-path: inset(60% 0 12% 0);
+  }
+  35% {
+    translate: 5% 0;
+    clip-path: inset(10% 0 48% 0);
+  }
+  70% {
+    translate: -2% 0;
+    clip-path: inset(0 0 22% 0);
+  }
+  to {
+    translate: 0;
+    clip-path: inset(0);
+  }
+}
+@keyframes drift {
+  from {
+    scale: 1.02;
+  }
+  to {
+    scale: 1.14;
+    translate: -2.5% 1.5%;
+  }
+}
+@keyframes bob {
+  50% {
+    translate: 0 -4%;
+  }
+}
+@keyframes scan {
+  from {
+    translate: 0 2%;
+  }
+  to {
+    translate: 0 -9%;
+  }
+}
+@keyframes sway {
+  from {
+    translate: -1.2rem 0;
+  }
+  to {
+    translate: 1.2rem 0;
+  }
+}
+@keyframes unfold {
+  from {
+    opacity: 0;
+    translate: 0 -0.7rem;
+  }
+}
+@keyframes run-across {
+  0% {
+    opacity: 0;
+  }
+  8%,
+  60% {
+    opacity: 1;
+  }
+  70%,
+  to {
+    translate: calc(100cqw - 7rem) 0;
+    opacity: 0;
+  }
+}
+@keyframes run-down {
+  0% {
+    opacity: 0;
+  }
+  8%,
+  60% {
+    opacity: 1;
+  }
+  70%,
+  to {
+    translate: 0 calc(100% - 3.5rem);
+    opacity: 0;
+  }
+}
+@keyframes lamp {
+  0%,
+  9%,
+  17%,
+  38% {
+    opacity: 0.06;
+  }
+  10%,
+  16% {
+    opacity: 0.7;
+  }
+  39%,
+  46% {
+    opacity: 1;
+  }
+  47%,
+  52% {
+    opacity: 0.35;
+  }
+  60%,
+  to {
+    opacity: 1;
+  }
+}
+@keyframes belt {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes fly-in {
+  from {
+    opacity: 0;
+    translate: -60vw -12rem;
+    rotate: -50deg;
+  }
+}
+@keyframes hover-bot {
+  50% {
+    translate: 0 -1rem;
+  }
+}
+@keyframes ring {
+  25%,
+  75% {
+    rotate: -9deg;
+  }
+  50% {
+    rotate: 9deg;
+  }
+}
+@keyframes spin {
+  to {
+    offset-distance: 100%;
+  }
+}
+@keyframes wipe {
+  from {
+    clip-path: inset(-10% 100% -20% 0);
+  }
+  to {
+    clip-path: inset(-10% -5% -20% 0);
+  }
+}
+@keyframes stand-up {
+  from {
+    opacity: 0;
+    transform: rotateX(62deg) scale(0.9);
+  }
+}
+@keyframes deal {
+  from {
+    opacity: 0;
+    translate: var(--from, 0) 0;
+    rotate: var(--tilt, 0deg);
+  }
+}
+@keyframes nudge {
+  50% {
+    translate: 0.6rem 0;
+  }
+}

@@ -11,16 +11,6 @@ export default defineConfig({
   devToolbar: { enabled: false },
   fonts: [
     {
-      // tiêu đề đầu trang: nét thanh, nghiêng mềm
-      provider: fontProviders.google(),
-      name: 'Playfair Display',
-      cssVariable: '--font-lean',
-      weights: [400, 600],
-      styles: ['italic'],
-      subsets: ['latin', 'vietnamese'],
-      fallbacks: ['Georgia', 'serif'],
-    },
-    {
       // tiêu đề: nét tròn, mềm
       provider: fontProviders.google(),
       name: 'Quicksand',

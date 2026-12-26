@@ -9,8 +9,8 @@ export const SITE = {
     en: 'AI Developer, taking products from idea to working release',
   },
   description: {
-    vi: 'Portfolio của Tuấn Trần, AI Developer. Sản phẩm Arka Interactive, app di động Flutter và hệ thống web đào tạo.',
-    en: 'Portfolio of Tuấn Trần, AI Developer. Arka Interactive, Flutter mobile apps and web platforms for education.',
+    vi: 'Tuấn Trần nhận làm web, app di động, ứng dụng AI, phần mềm quản lý và tư vấn công nghệ.',
+    en: 'Tuấn Trần builds websites, mobile apps, AI applications and management software, and offers technology consulting.',
   },
   locale: { vi: 'vi_VN', en: 'en_US' },
 } as const;

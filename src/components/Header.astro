@@ -7,32 +7,30 @@ const T = pick(lang, {
   vi: {
     home: 'Tuấn Trần, trang chủ',
     nav: [
-      ['gioi-thieu', 'Giới thiệu'],
-      ['du-an', 'Dự án'],
-      ['kinh-nghiem', 'Kinh nghiệm'],
       ['dich-vu', 'Dịch vụ'],
-      ['cong-nghe', 'Công nghệ'],
+      ['cach-lam', 'Cách làm việc'],
+      ['gioi-thieu', 'Giới thiệu'],
+      ['hoi-dap', 'Hỏi đáp'],
       ['lien-he', 'Liên hệ'],
     ],
     main: 'Điều hướng chính',
     menu: 'Menu',
-    theme: 'Giao diện sáng',
     other: 'English',
+    house: 'Nhà của Tuấn',
   },
   en: {
     home: 'Tuấn Trần, home',
     nav: [
-      ['gioi-thieu', 'About'],
-      ['du-an', 'Projects'],
-      ['kinh-nghiem', 'Experience'],
       ['dich-vu', 'Services'],
-      ['cong-nghe', 'Technology'],
+      ['cach-lam', 'How we work'],
+      ['gioi-thieu', 'About'],
+      ['hoi-dap', 'Questions'],
       ['lien-he', 'Contact'],
     ],
     main: 'Main navigation',
     menu: 'Menu',
-    theme: 'Light mode',
     other: 'Tiếng Việt',
+    house: 'My house',
   },
 });
 const other = lang === 'vi' ? 'en' : 'vi';
@@ -40,7 +38,7 @@ const other = lang === 'vi' ? 'en' : 'vi';
 
 <header
   id="site-header"
-  class="fixed inset-x-0 top-0 z-50 border-b border-transparent transition-colors duration-500 [&.is-scrolled]:border-line [&.is-scrolled]:bg-bg/85 [&.is-scrolled]:backdrop-blur-xl"
+  class="fixed inset-x-0 top-0 z-50 border-b border-transparent transition-colors duration-500 [&.is-scrolled]:border-line [&.is-scrolled]:bg-bg"
 >
   <div class="wrap flex h-18 items-center justify-between gap-6">
     <a href={href(lang, '/')} aria-label={T.home} class="py-3">
@@ -49,49 +47,43 @@ const other = lang === 'vi' ? 'en' : 'vi';
         <span class="hidden font-extrabold sm:inline">Tuấn Trần</span>
       </span>
     </a>
-    <nav class="ml-auto hidden gap-1 rounded-full bg-raise p-1 lg:flex" aria-label={T.main}>
+    <nav
+      class="ml-auto hidden gap-1 rounded-[0.9rem] border border-line bg-raise p-1 xl:flex"
+      aria-label={T.main}
+    >
       {T.nav.slice(0, -1).map(([id, t]) => (
         <a
           href={href(lang, `/#${id}`)}
           data-spy
-          class="rounded-full px-4 py-2 text-sm font-bold text-dim transition hover:bg-fg/5 hover:text-fg aria-[current=true]:bg-fg/[0.08] aria-[current=true]:text-fg"
+          class="rounded-[0.65rem] px-4 py-2 text-sm font-bold whitespace-nowrap text-dim transition hover:bg-fg/5 hover:text-fg aria-[current=true]:bg-fg/[0.08] aria-[current=true]:text-fg"
         >
           {t}
         </a>
       ))}
     </nav>
     <div class="flex items-center gap-2">
-      <a
-        href={href(lang, '/#lien-he')}
-        class="go hidden !min-h-11 !px-5 !py-2 text-sm sm:inline-flex"
-        data-magnetic
-      >
+      <a href="/nha#phong" class="go hidden !min-h-11 !px-4 !py-2 text-sm md:inline-flex">
+        {T.house}
+      </a>
+      <a href={href(lang, '/#lien-he')} class="block-btn !min-h-11 !px-4 !py-2 text-sm">
+        <Icon name="Phone" size={17} />
         {T.nav.at(-1)![1]}
       </a>
       <a
         href={switchPath(Astro.url)}
         hreflang={other}
         lang={other}
-        class="px-3 py-3 text-sm font-medium text-dim hover:text-fg"
+        class="px-3 py-3 text-sm font-bold whitespace-nowrap"
       >
         {T.other}
       </a>
-      <button
-        id="theme-btn"
-        type="button"
-        aria-label={T.theme}
-        aria-pressed="false"
-        class="grid size-11 cursor-pointer place-items-center text-dim hover:text-fg"
-      >
-        <Icon name="SunMoon" size={20} />
-      </button>
       <button
         id="menu-btn"
         type="button"
         aria-expanded="false"
         aria-controls="menu"
         aria-label={T.menu}
-        class="grid size-11 cursor-pointer place-items-center lg:hidden"
+        class="grid size-11 cursor-pointer place-items-center xl:hidden"
       >
         <Icon name="Menu" size={22} />
       </button>
@@ -100,10 +92,13 @@ const other = lang === 'vi' ? 'en' : 'vi';
   <nav
     id="menu"
     hidden
-    class="mx-5 rounded-3xl border border-line bg-raise shadow-2xl lg:hidden"
+    class="mx-5 rounded-3xl border border-line bg-raise shadow-2xl xl:hidden"
     aria-label={T.main}
   >
     <div class="grid px-5 py-3">
+      <a href="/nha#phong" class="py-3 text-lg font-bold text-violet-ink">
+        {T.house}
+      </a>
       {T.nav.map(([id, t]) => (
         <a href={href(lang, `/#${id}`)} class="py-3 text-lg font-bold">
           {t}

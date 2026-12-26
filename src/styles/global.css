@@ -1,45 +1,32 @@
 @import 'tailwindcss';
 
 /*
- * Trang chủ là một lưới ô (bento): nền gần đen, ô tối bo góc xếp khít, tiêu đề nét tròn mềm (Quicksand),
- * điểm nhấn xanh trời, chàm, tím và cam. Trang chi tiết dùng chung bảng màu.
+ * Bảng màu chung với ngôi nhà 3D (/nha): xanh đêm, viền sáng xanh ngọc, nút cam.
+ * Phần riêng của trang chủ nằm ở home.css.
  */
 @theme {
   --font-sans: var(--font-text), system-ui, sans-serif;
-  --font-slant: var(--font-lean), Georgia, serif;
   --font-display: var(--font-soft), var(--font-text), system-ui, sans-serif;
 
-  --color-bg: #090f14;
-  --color-raise: #0f171d;
+  --color-bg: #080b1e;
+  --color-raise: #10173a;
   --color-fg: #ffffff;
-  --color-dim: #98a3ad;
-  --color-line: #202c34;
-  --color-violet: #1d59fd;
-  --color-violet-ink: #7cc1fe;
-  --color-mint: #7058fd;
-  --color-mint-ink: #a698ff;
-  --color-warm: #ff4c22;
-  --color-warm-ink: #ff9173;
-  --color-night: #090f14;
+  --color-dim: #b0bbe6;
+  --color-line: #28336b;
+  --color-violet: #2f6bff;
+  --color-violet-ink: #6fe0ff;
+  --color-mint: #4fe0ff;
+  --color-mint-ink: #6fe0ff;
+  --color-warm: #ff5a2e;
+  --color-warm-ink: #ff9a78;
+  --color-night: #080b1e;
   --color-snow: #ffffff;
 
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  --btn-a: #4a45e6;
-  --btn-b: #3833d5;
-  --royal: #0349bc;
+  --btn-a: #ff5a2e;
+  --btn-b: #ff5a2e;
   --color-orb: #667083;
   --color-orb-soft: #b4bcc8;
-}
-:root[data-theme='light'] {
-  color-scheme: light;
-  --color-bg: #e9edf1;
-  --color-raise: #ffffff;
-  --color-fg: #0f171d;
-  --color-dim: #4d5a66;
-  --color-line: #d5dce2;
-  --color-violet-ink: #0349bc;
-  --color-mint-ink: #4a35d0;
-  --color-warm-ink: #b92d0c;
 }
 
 @layer base {
@@ -68,7 +55,7 @@
   }
   ::selection {
     background: var(--btn-b);
-    color: #fff;
+    color: #1a0703;
   }
 }
 
@@ -79,42 +66,9 @@
   .h-lg {
     @apply text-3xl sm:text-4xl lg:text-5xl;
   }
-  .text-gradient {
-    /* đệm dưới để dấu nặng, chữ g, y không bị cắt */
-    padding-bottom: 0.06em;
-    background: linear-gradient(
-      100deg,
-      var(--color-fg) 10%,
-      var(--color-violet-ink) 50%,
-      var(--color-mint-ink) 95%
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-  .tone-text {
-    color: color-mix(in oklab, var(--tone) 55%, var(--color-fg));
-  }
-  .glow {
-    @apply pointer-events-none absolute rounded-full;
-    background: radial-gradient(
-      closest-side,
-      color-mix(in oklab, var(--tone) 32%, transparent),
-      transparent
-    );
-  }
-  .grid-bg {
-    background-image:
-      linear-gradient(var(--color-line) 1px, transparent 1px),
-      linear-gradient(90deg, var(--color-line) 1px, transparent 1px);
-    background-size: 72px 72px;
-    opacity: 0.5;
-    mask-image: radial-gradient(ellipse at 70% 30%, #000 5%, transparent 70%);
-  }
   .bar {
     border: 1px solid var(--color-line);
-    background: color-mix(in oklab, var(--color-raise) 72%, transparent);
-    backdrop-filter: blur(18px);
+    background: color-mix(in oklab, var(--color-raise) 94%, transparent);
   }
 
   .card {
@@ -156,18 +110,19 @@
 
   .block-btn,
   .go {
-    @apply relative inline-flex min-h-12 items-center gap-2.5 overflow-hidden rounded-full px-6 py-3 font-bold;
+    @apply relative inline-flex min-h-12 items-center gap-2.5 overflow-hidden rounded-[0.9rem] px-6 py-3 font-bold;
     transition:
       transform 0.3s,
       box-shadow 0.3s,
       border-color 0.3s;
   }
   .block-btn {
-    color: #fff;
-    background: linear-gradient(120deg, var(--btn-a), var(--btn-b));
-    box-shadow:
-      0 12px 40px -12px var(--btn-a),
-      inset 0 1px 0 rgb(255 255 255 / 0.25);
+    color: #1a0703;
+    background: var(--btn-a);
+    box-shadow: 0 12px 34px -14px var(--btn-a);
+  }
+  .block-btn:hover {
+    background: #ff7a52;
   }
   .go {
     border: 1px solid var(--color-line);
@@ -187,11 +142,14 @@
   }
 }
 
+/* Nền lục giác như tường căn phòng. */
+main {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='84' height='150' viewBox='0 0 56 100'%3E%3Cpath d='M28 66 0 50V16L28 0l28 16v34L28 66v34' fill='none' stroke='%23566ad0' stroke-opacity='.17'/%3E%3C/svg%3E");
+}
+
 /* Hiện dần khi cuộn tới (scripts/main.ts). */
-main h2,
-main .card,
-main .tile,
-main figure {
+main h2:not([data-mo] h2),
+main .card {
   transition:
     opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
     translate 0.8s cubic-bezier(0.16, 1, 0.3, 1);
@@ -217,378 +175,12 @@ main figure {
   }
 }
 
-/* Ánh phản chiếu trên thẻ nghiêng 3D. */
-.glare {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.4s;
-  background: radial-gradient(
-    circle at var(--gx, 50%) var(--gy, 50%),
-    rgb(255 255 255 / 0.35),
-    transparent 55%
-  );
-  mix-blend-mode: soft-light;
-}
-.group:hover > .glare,
-[data-tilt]:hover > .glare {
-  opacity: 1;
-}
-
 /* Thanh tiến độ cuộn trang. */
 #scroll-progress {
   transform-origin: 0 50%;
   transform: scaleX(var(--p, 0));
-}
-
-/* Con trỏ tùy biến (chỉ chuột). */
-#cursor-ring {
-  transition:
-    width 0.3s var(--ease-expo),
-    height 0.3s var(--ease-expo),
-    background-color 0.3s,
-    border-color 0.3s,
-    opacity 0.3s;
-}
-#cursor-ring.is-hover {
-  width: 64px;
-  height: 64px;
-  background-color: color-mix(in oklab, var(--color-violet) 18%, transparent);
-  border-color: transparent;
-}
-
-/* Tiêu đề đầu trang: màu chữ trôi rất chậm qua ba sắc gần nhau. */
-.tint {
-  --t1: #ffffff;
-  --t2: #8fcaff;
-  --t3: #b7a9ff;
-  padding-bottom: 0.1em;
-  letter-spacing: 0;
-  color: transparent;
-  background: linear-gradient(90deg, var(--t1), var(--t2), var(--t3), var(--t1)) 0 0 / 200% 100%;
-  background-clip: text;
-  animation: tint 12s linear infinite;
-}
-:root[data-theme='light'] .tint {
-  --t1: #0f171d;
-  --t2: #0349bc;
-  --t3: #4a35d0;
-}
-@keyframes tint {
-  to {
-    background-position: 200% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tint {
-    animation: none;
-  }
-}
-
-/* Chữ tự gõ kèm con trỏ nhấp nháy. */
-.typer {
-  white-space: nowrap;
-}
-.typer i {
-  display: inline-block;
-  width: 0.07em;
-  height: 0.95em;
-  margin-left: 0.08em;
-  vertical-align: -0.12em;
-  border-radius: 1px;
-  background: var(--color-violet-ink);
-  animation: caret 1s steps(1) infinite;
-}
-.typer.typing i {
-  animation: none;
-}
-@keyframes caret {
-  50% {
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .typer i {
-    display: none;
-  }
-}
-
-/* ---------- lưới ô ---------- */
-.bento {
-  display: grid;
-  gap: 0.75rem;
-}
-@media (width >= 64rem) {
-  .bento {
-    gap: 1.25rem;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-  }
-}
-.tile {
-  position: relative;
-  min-width: 0;
-  overflow: clip;
-  border-radius: 1.5rem;
-  background: var(--color-raise);
-  box-shadow: inset 0 0 0 1px var(--color-line);
-}
-.tile-blue {
-  color: #fff;
-  background: var(--royal);
-  box-shadow: none;
-}
-
-/* Nút email nằm trong góc khoét của ô tiêu đề. */
-.notch {
-  --r: 1.5rem;
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  z-index: 10;
-  max-width: 100%;
-  padding: 0.875rem 0 0 0.875rem;
-  border: solid var(--color-line);
-  border-width: 1px 0 0 1px;
-  border-top-left-radius: calc(var(--r) + 0.4rem);
-  background: var(--color-bg);
-}
-.notch::before,
-.notch::after {
-  content: '';
-  position: absolute;
-  width: var(--r);
-  height: var(--r);
-  background: radial-gradient(
-    circle at 0 0,
-    transparent calc(var(--r) - 1.5px),
-    var(--color-line) calc(var(--r) - 1px),
-    var(--color-line) calc(var(--r) - 0.5px),
-    var(--color-bg) var(--r)
-  );
-}
-.notch::before {
-  right: 0;
-  bottom: 100%;
-}
-.notch::after {
-  right: 100%;
-  bottom: 0;
-}
-.mail {
-  display: flex;
-  min-height: 3.25rem;
-  align-items: center;
-  gap: clamp(0.5rem, 2vw, 1.5rem);
-  padding: 0 clamp(0.9rem, 3vw, 1.25rem);
-  font-size: clamp(0.875rem, 3.9vw, 1rem);
-  border-radius: 1.25rem;
-  font-weight: 700;
-  color: #0b141b;
-  background: linear-gradient(#7cc1fe, #5aaffd);
-  transition: filter 0.3s;
-}
-.mail:hover {
-  filter: brightness(1.08);
-}
-
-/* Ô dẫn tới dự án: ba màn hình nghiêng mờ phía sau. */
-.cta-art {
-  position: absolute;
-  inset: -40% -5%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  opacity: 0.3;
-  transform: rotate(-14deg);
-  mask-image: radial-gradient(closest-side, #0004 20%, #000);
-}
-.cta-art img {
-  width: 34%;
-  height: auto;
-  border-radius: 0.75rem;
-}
-
-/* Ba ô thành quả: ô ứng với chữ đang gõ chuyển xanh, vạch dưới dài theo từng chữ. */
-.fact {
-  min-height: 8.5rem;
-}
-.fact::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--royal);
-  opacity: 0;
-  transition: opacity 0.5s;
-}
-.fact::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0;
-  height: 4px;
-  background: #7cc1fe;
-  transform: scaleX(var(--p, 0));
-  transform-origin: left;
-  transition: transform 0.15s linear;
-}
-.fact > span {
-  position: relative;
-  transition: color 0.4s;
-}
-.fact-text {
-  color: var(--color-dim);
-}
-.fact.on::before {
-  opacity: 1;
-}
-.fact.on > span {
-  color: #fff;
-}
-
-/* Ô dự án: hình ở trên, tên ở đáy. */
-.shot {
-  display: flex;
-  align-items: flex-end;
-}
-.shot-text {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  width: 100%;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 5rem 1.5rem 1.4rem;
-  background: linear-gradient(transparent, var(--shade, var(--color-raise)) 55%);
-}
-.shot-light {
-  --shade: #fff;
-  color: #0f171d;
-  background: linear-gradient(125deg, #ff4c22 38%, #fff 38.2%);
-}
-.arrow {
-  flex-shrink: 0;
-  transition: transform 0.4s var(--ease-expo);
-}
-.shot:hover .arrow {
-  transform: translate(4px, -4px);
-}
-.phones,
-.board,
-.editor {
-  position: absolute;
-  transition: transform 0.8s var(--ease-expo);
-}
-.phones {
-  inset: 2rem 0 auto;
-  display: flex;
-  justify-content: center;
-}
-.phones .mock {
-  width: 47%;
-  max-width: 13rem;
-  overflow: hidden;
-  border: 4px solid #2b3a46;
-  border-radius: 1.6rem;
-  box-shadow: 0 30px 60px -20px #000c;
-}
-.phones .mock:first-child {
-  z-index: 1;
-  transform: rotate(-9deg) translateX(8%);
-}
-.phones .mock:last-child {
-  transform: rotate(9deg) translate(-8%, 14%);
-}
-.shot:hover .phones {
-  transform: translateY(-10px);
-}
-.board {
-  top: 1.6rem;
-  left: 12%;
-  width: 125%;
-  overflow: hidden;
-  border-radius: 0.9rem;
-  box-shadow: 0 30px 60px -20px #0f171d80;
-  transform: rotate(-7deg);
-}
-.shot:hover .board {
-  transform: rotate(-4deg) translateY(-6px);
-}
-.editor {
-  top: 0;
-  left: 0;
-  width: auto;
-  max-width: none;
-  height: 82%;
-}
-.shot:hover .editor {
-  transform: scale(1.04);
-}
-.nudge {
-  animation: nudge 1.6s ease-in-out infinite;
-}
-@keyframes nudge {
-  50% {
-    transform: translateY(4px);
-  }
-}
-.shine::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    105deg,
-    transparent 35%,
-    rgb(255 255 255 / 0.35) 50%,
-    transparent 65%
-  );
-  transform: translateX(-100%);
-  animation: shine 4.5s ease-in-out 1.5s infinite;
-  pointer-events: none;
-}
-@keyframes shine {
-  30%,
-  100% {
-    transform: translateX(100%);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .nudge,
-  .shine::after {
-    animation: none;
-  }
-}
-
-/* Hạt nhiễu phim phủ toàn trang. */
-.grain::after {
-  content: '';
-  position: fixed;
-  inset: -50%;
-  z-index: 60;
-  pointer-events: none;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  animation: grain 1.2s steps(6) infinite;
-}
-@keyframes grain {
-  0%,
-  100% {
-    transform: translate(0, 0);
-  }
-  20% {
-    transform: translate(-3%, 2%);
-  }
-  40% {
-    transform: translate(2%, -3%);
-  }
-  60% {
-    transform: translate(-2%, -1%);
-  }
-  80% {
-    transform: translate(3%, 3%);
-  }
+  background: #ff5a2e;
+  will-change: transform;
 }
 
 @view-transition {

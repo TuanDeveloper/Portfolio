@@ -1,0 +1,30 @@
+---
+/** Hỏi Bíp: bấm câu hỏi, Bíp trả lời. Câu chưa có trả lời trong data/home.ts thì không hiện. */
+import { FAQ } from '@/data/home';
+import { langOf } from '@/i18n';
+const lang = langOf(Astro.url);
+const list = FAQ.map((f) => f[lang]).filter(([, a]) => a);
+---
+
+<section id="hoi-dap" class="wrap faq" data-mo>
+  <div class="bot">
+    <img src="/media/nha/bip.webp" alt="" loading="lazy" />
+  </div>
+  <div>
+    <h2 class="sr-only">{lang === 'vi' ? 'Hỏi đáp' : 'Questions'}</h2>
+    <p class="sr-only" role="status"></p>
+    <p class="bubble">
+      <span>{list[0]?.[1]}</span>
+      <span class="opacity-0" aria-hidden="true"></span>
+    </p>
+    <ul>
+      {list.map(([q, a], i) => (
+        <li style={`--i:${i}`}>
+          <button type="button" data-a={a} aria-pressed={i === 0 ? 'true' : 'false'}>
+            {q}
+          </button>
+        </li>
+      ))}
+    </ul>
+  </div>
+</section>

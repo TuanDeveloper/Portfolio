@@ -1,0 +1,138 @@
+---
+/** Ngôi nhà 3D của Tuấn: mặt tiền và phòng làm việc. Trang chủ dẫn tới /nha#phong. */
+import { Font } from 'astro:assets';
+import Icon from '@/components/Icon.astro';
+import Mark from '@/components/Mark.astro';
+import '@/styles/global.css';
+import '@/styles/nha.css';
+import '@/styles/mac.css';
+const nav = [
+  ['services', 'Layers', 'Dịch vụ'],
+  ['desk', 'Monitor', 'Máy tính'],
+  ['skills', 'Cpu', 'Kỹ năng'],
+  ['bio', 'UserRound', 'Tiểu sử'],
+  ['contact', 'MessageCircle', 'Liên hệ'],
+] as const;
+---
+
+<!doctype html>
+<html lang="vi" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Nhà của Tuấn | Tuấn Trần</title>
+    <meta
+      name="description"
+      content="Ghé phòng làm việc của Tuấn Trần: nhận làm web, app, ứng dụng AI và tư vấn công nghệ."
+    />
+    <link rel="canonical" href={new URL('/nha', Astro.site)} />
+    <meta name="theme-color" content="#0b0f24" />
+    <script is:inline>
+      // tới từ trang chủ: giữ ảnh căn phòng cho đến khi cảnh 3D sẵn sàng
+      if (location.hash) document.documentElement.classList.add('direct');
+    </script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <Font cssVariable="--font-text" preload={[{ weight: '400' }]} />
+    <Font cssVariable="--font-soft" preload={[{ weight: '700' }]} />
+  </head>
+  <body class="nha-page">
+    <main id="nha" data-state="loading">
+      <div class="veil" aria-hidden="true"></div>
+      <picture class="still" aria-hidden="true">
+        <source media="(max-aspect-ratio: 4/5)" srcset="/media/nha/phong-doc.webp" />
+        <img src="/media/nha/phong.webp" alt="" />
+      </picture>
+
+      <section class="intro">
+        <div class="intro-in">
+          <Mark />
+          <h1>Tuấn Trần</h1>
+          <p>
+            Tôi nhận làm web, làm app và tư vấn công nghệ. Mời bạn vào phòng làm việc để xem dịch vụ
+            và các dự án.
+          </p>
+          <div class="row">
+            <button id="start" type="button" class="act">
+              <span class="when-ready">Vào nhà</span>
+              <span class="when-loading">Đang mở cửa</span>
+            </button>
+            <button type="button" class="alt" data-call>
+              Liên hệ
+            </button>
+            <a href="/" class="alt">
+              Trang chủ
+            </a>
+          </div>
+          <p class="failed" role="alert">
+            Trình duyệt này không mở được cảnh 3D. Bạn vẫn xem được đầy đủ ở trang chủ.
+          </p>
+        </div>
+      </section>
+
+      <header class="hud">
+        <button id="leave" type="button" class="brand" aria-label="Ra mặt tiền">
+          <Mark />
+          <b>Nhà của Tuấn</b>
+        </button>
+        <a href="/">Trang chủ</a>
+        <button type="button" class="call" data-call>
+          <Icon name="Phone" size={18} />
+          Liên hệ
+        </button>
+      </header>
+
+      <button id="prompt" type="button" class="hud" hidden></button>
+
+      <div id="dots" class="hud" aria-hidden="true"></div>
+
+      <nav id="nav" class="hud" aria-label="Các góc trong phòng">
+        {nav.map(([id, icon, name]) => (
+          <button type="button" data-go={id}>
+            <Icon name={icon} size={20} />
+            <span>{name}</span>
+          </button>
+        ))}
+      </nav>
+
+      <aside id="bip" class="hud" aria-label="Robot Bíp">
+        <button id="bip-toggle" type="button" aria-expanded="false" aria-controls="bip-box">
+          <Icon name="Bot" size={22} />
+          <b>Bíp</b>
+          <span id="bip-peek"></span>
+        </button>
+        <div id="bip-box">
+          <div id="bip-log" role="log" aria-live="polite"></div>
+          <div id="bip-chips"></div>
+          <form id="bip-form">
+            <input
+              id="bip-input"
+              type="text"
+              maxlength="160"
+              autocomplete="off"
+              aria-label="Hỏi Bíp"
+              placeholder="Hỏi về Tuấn"
+            />
+            <button type="submit" aria-label="Gửi">
+              <Icon name="ArrowUp" size={18} />
+            </button>
+          </form>
+        </div>
+      </aside>
+
+      <dialog id="panel" aria-labelledby="panel-title">
+        <div class="panel-in">
+          <header>
+            <h2 id="panel-title"></h2>
+            <button id="panel-close" type="button" aria-label="Đóng">
+              <Icon name="X" size={20} />
+            </button>
+          </header>
+          <div id="panel-body"></div>
+        </div>
+      </dialog>
+    </main>
+    <script>
+      import '@/scripts/nha/main';
+    </script>
+  </body>
+</html>

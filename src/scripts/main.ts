@@ -1,24 +1,7 @@
-/** Script chung: đổi sáng/tối, menu điện thoại, video tự chạy khi thấy. */
+/** Script chung: menu điện thoại, video tự chạy khi thấy. */
 const root = document.documentElement;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 root.classList.add('js');
-
-const syncBar = () => {
-  const bg = getComputedStyle(root).getPropertyValue('--color-bg').trim();
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg);
-  dispatchEvent(new Event('site:colors'));
-};
-
-const themeBtn = document.getElementById('theme-btn');
-const markTheme = () =>
-  themeBtn?.setAttribute('aria-pressed', String(root.dataset.theme === 'light'));
-themeBtn?.addEventListener('click', () => {
-  root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light';
-  localStorage.setItem('tt-theme', root.dataset.theme);
-  markTheme();
-  syncBar();
-});
-markTheme();
 
 const menuBtn = document.getElementById('menu-btn');
 const menu = document.getElementById('menu');
@@ -45,7 +28,7 @@ if (!reduced) {
 document.addEventListener(
   'pointermove',
   (e) => {
-    const card = (e.target as Element | null)?.closest?.<HTMLElement>('.card');
+    const card = (e.target as Element | null)?.closest?.<HTMLElement>('.card, .panel');
     if (!card) return;
     const r = card.getBoundingClientRect();
     card.style.setProperty('--mx', `${e.clientX - r.left}px`);
@@ -66,9 +49,7 @@ if (!reduced) {
     { rootMargin: '0px 0px -6% 0px' },
   );
   document
-    .querySelectorAll(
-      'main h2:not(.card h2, .tile h2, .sr-only), main .card, main .tile, main figure',
-    )
+    .querySelectorAll('main h2:not(.card h2, [data-mo] h2), main .card:not([data-mo] .card)')
     .forEach((el) => {
       if (el.getBoundingClientRect().top < innerHeight) return;
       el.classList.add('wait');

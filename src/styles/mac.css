@@ -1,0 +1,662 @@
+/* Màn hình máy tính của Tuấn, phủ kín trang khi khách ngồi vào bàn. */
+#panel[data-kind='desk'] {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+#panel[data-kind='desk'][open] {
+  animation: mac-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@keyframes mac-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+#panel[data-kind='desk'] .panel-in,
+#panel[data-kind='desk'] #panel-body {
+  height: 100%;
+  padding: 0;
+}
+#panel[data-kind='desk'] .panel-in > header {
+  display: none;
+}
+.mac {
+  color-scheme: dark;
+  scrollbar-width: thin;
+  height: 100%;
+  background: #050507;
+  padding: 0.7rem;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  font-size: 0.95rem;
+}
+.mac :is(h3, h4) {
+  font-family: inherit;
+}
+.mac button {
+  cursor: pointer;
+}
+.mac svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+}
+.m-screen {
+  position: relative;
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0.9rem;
+  background: #2b1a6b center / cover;
+}
+
+/* thanh menu */
+.m-bar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  height: 2.3rem;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+  background: rgb(18 12 48 / 0.42);
+  padding: 0 0.6rem;
+  font-size: 0.88rem;
+}
+.m-bar button {
+  display: inline-flex;
+  min-width: 2.2rem;
+  height: 1.9rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 0.4rem;
+  padding: 0 0.5rem;
+}
+.m-bar button:hover,
+.m-logo[aria-expanded='true'] {
+  background: rgb(255 255 255 / 0.2);
+}
+.m-logo img {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+.m-notch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 10.5rem;
+  height: 1.75rem;
+  border-radius: 0 0 0.75rem 0.75rem;
+  background: #050507;
+  translate: -50% 0;
+}
+.m-notch::after {
+  position: absolute;
+  inset: 0.6rem auto auto 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-left: -0.25rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 40%, #33477a, #0d1122 65%);
+  content: '';
+}
+.m-find {
+  margin-left: auto;
+}
+.m-bar time {
+  padding: 0 0.4rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.m-menu {
+  position: absolute;
+  top: 2.5rem;
+  left: 0.5rem;
+  z-index: 9;
+  width: 14rem;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 0.7rem;
+  background: rgb(38 34 58 / 0.94);
+  padding: 0.35rem;
+  box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.4);
+}
+.m-menu button {
+  width: 100%;
+  border-radius: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+}
+.m-menu button:hover,
+.m-menu button:focus-visible {
+  background: #1668e8;
+}
+.m-menu hr {
+  margin: 0.35rem 0.6rem;
+  border-color: rgb(255 255 255 / 0.16);
+}
+
+/* màn nền và cửa sổ */
+.m-desk {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+.m-icons {
+  position: absolute;
+  top: 1rem;
+  right: 0.8rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.m-icons button {
+  display: grid;
+  width: 6.6rem;
+  justify-items: center;
+  gap: 0.2rem;
+  border-radius: 0.6rem;
+  padding: 0.4rem;
+  font-size: 0.82rem;
+  line-height: 1.25;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+.m-icons button:hover {
+  background: rgb(255 255 255 / 0.16);
+}
+.m-icons svg {
+  width: 3.2rem;
+  height: 3.2rem;
+  fill: #58b7ff;
+  stroke: #2f8fe8;
+  stroke-width: 0.8;
+}
+.m-win {
+  position: absolute;
+  display: flex;
+  min-width: 20rem;
+  min-height: 14rem;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 0.8rem;
+  outline: none;
+  background: #1f1d2b;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 0.8rem 2rem rgb(0 0 0 / 0.35);
+  resize: both;
+  animation: win-in 0.22s ease-out;
+  transition:
+    transform 0.32s cubic-bezier(0.5, 0, 0.6, 1),
+    opacity 0.32s,
+    visibility 0.32s;
+  container: win / inline-size;
+}
+.m-win.on {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.2),
+    0 1.8rem 4rem rgb(0 0 0 / 0.55);
+}
+@keyframes win-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+.m-win.min {
+  visibility: hidden;
+  opacity: 0;
+  transform: translate(var(--dx), var(--dy)) scale(0.08);
+}
+.m-win.big {
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  border-radius: 0;
+}
+.m-win > header {
+  position: relative;
+  display: flex;
+  height: 2.6rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  background: #2c293c;
+  touch-action: none;
+}
+.m-win:not(.on) > header {
+  background: #25222f;
+  color: #a9a5bd;
+}
+.m-lights {
+  position: absolute;
+  left: 0.5rem;
+  display: flex;
+}
+.m-lights button {
+  display: grid;
+  width: 1.5rem;
+  height: 2rem;
+  place-items: center;
+}
+.m-lights button::before {
+  display: grid;
+  width: 0.82rem;
+  height: 0.82rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--c);
+  color: rgb(0 0 0 / 0.65);
+  font: 700 0.72rem/1 system-ui;
+  content: '';
+}
+.m-lights [data-x='shut'] {
+  --c: #ff5f57;
+}
+.m-lights [data-x='hide'] {
+  --c: #febc2e;
+}
+.m-lights [data-x='big'] {
+  --c: #28c840;
+}
+.m-win:not(.on) .m-lights:not(:hover) button {
+  --c: #57536b;
+}
+.m-lights:hover [data-x='shut']::before {
+  content: '×';
+}
+.m-lights:hover [data-x='hide']::before {
+  content: '−';
+}
+.m-lights:hover [data-x='big']::before {
+  content: '+';
+}
+.m-body,
+.m-view,
+.m-term {
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+  scrollbar-width: thin;
+}
+.m-body {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+}
+.m-pad {
+  padding: 1.3rem;
+}
+.m-h {
+  margin-bottom: 0.9rem;
+  font-size: 1.45rem;
+}
+.m-split {
+  display: flex;
+  height: 100%;
+}
+.m-split nav {
+  display: flex;
+  width: 12rem;
+  flex: none;
+  flex-direction: column;
+  gap: 0.15rem;
+  overflow: auto;
+  background: #282537;
+  padding: 0.8rem 0.6rem;
+}
+.m-split nav h3 {
+  padding: 0 0.6rem 0.3rem;
+  color: #aaa5c2;
+  font-size: 0.8rem;
+}
+.m-split nav button {
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.6rem;
+  text-align: left;
+}
+.m-split nav button:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.m-split nav [aria-current] {
+  background: #1668e8 !important;
+}
+.m-view {
+  min-width: 0;
+  flex: 1;
+  overflow-y: auto;
+  outline: none;
+  padding: 1.2rem;
+}
+.m-view > .cover {
+  margin-bottom: 1rem;
+  aspect-ratio: 16 / 8;
+}
+.m-note {
+  max-width: 34rem;
+  font-size: 1.02rem;
+  line-height: 1.65;
+  user-select: text;
+}
+.m-note p + p {
+  margin-top: 0.8rem;
+}
+.m-note h4 {
+  margin: 1rem 0 0.5rem;
+}
+.m-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.35rem;
+  padding: 0.35rem;
+}
+.m-photos img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 0.3rem;
+  object-fit: cover;
+}
+.m-photos button:hover img {
+  filter: brightness(1.12);
+}
+.m-photo {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.7rem;
+}
+.m-photo img {
+  min-height: 0;
+  flex: 1;
+  border-radius: 0.4rem;
+  object-fit: contain;
+}
+.m-back {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 0.45rem;
+  background: rgb(255 255 255 / 0.1);
+  padding: 0.4rem 0.8rem;
+}
+.m-back:hover {
+  background: rgb(255 255 255 / 0.18);
+}
+.m-term {
+  height: 100%;
+  overflow-y: auto;
+  background: #14131a;
+  padding: 0.9rem 1rem;
+  font:
+    0.92rem/1.6 Menlo,
+    Consolas,
+    monospace;
+  user-select: text;
+}
+.m-term p {
+  white-space: pre-wrap;
+}
+.m-term .hi {
+  color: #8ee6b8;
+}
+.m-term .me {
+  color: #9fc6ff;
+}
+.m-term .bad {
+  color: #ff9c8f;
+}
+.m-term form {
+  display: flex;
+  gap: 0.6rem;
+}
+.m-term label {
+  color: #8ee6b8;
+  white-space: nowrap;
+}
+.m-term input {
+  min-width: 0;
+  flex: 1;
+  outline: none;
+  background: none;
+  font: inherit;
+  caret-color: #8ee6b8;
+}
+.m-walls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.8rem;
+}
+.m-walls button {
+  border-radius: 0.7rem;
+  padding: 0.35rem 0.35rem 0.6rem;
+}
+.m-walls img {
+  width: 100%;
+  margin-bottom: 0.5rem;
+  border-radius: 0.45rem;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+.m-walls [aria-pressed='true'] {
+  background: #1668e8;
+}
+
+/* tìm kiếm */
+.m-spot {
+  position: absolute;
+  top: 18%;
+  left: 50%;
+  z-index: 9;
+  width: min(36rem, calc(100% - 1.5rem));
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 1rem;
+  background: rgb(38 34 58 / 0.96);
+  box-shadow: 0 1.6rem 4rem rgb(0 0 0 / 0.5);
+  translate: -50% 0;
+}
+:is(.m-spot, .m-menu)[hidden] {
+  display: none;
+}
+.m-spot label {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.9rem 1.1rem;
+}
+.m-spot input {
+  min-width: 0;
+  flex: 1;
+  outline: none;
+  background: none;
+  font-size: 1.25rem;
+}
+.m-hits {
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  padding: 0.4rem;
+}
+.m-hits p {
+  padding: 0.6rem 0.8rem;
+}
+.m-hits button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 0.5rem;
+  padding: 0.55rem 0.8rem;
+}
+.m-hits span {
+  color: #c3bfd8;
+}
+.m-hits button:is(:hover, :focus-visible) {
+  outline: none;
+  background: #1668e8;
+}
+
+/* dock */
+.m-dock {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  width: fit-content;
+  flex: none;
+  align-items: flex-end;
+  gap: 0.35rem;
+  margin: 0.5rem auto 0.6rem;
+  border: 1px solid rgb(255 255 255 / 0.24);
+  border-radius: 1.35rem;
+  background: rgb(255 255 255 / 0.2);
+  padding: 0.45rem 0.55rem 0.6rem;
+  backdrop-filter: blur(18px);
+}
+.m-dock button {
+  position: relative;
+}
+.m-dock i {
+  display: grid;
+  width: 3.3rem;
+  height: 3.3rem;
+  place-items: center;
+  border-radius: 0.85rem;
+  background: var(--tint);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.35),
+    0 3px 8px rgb(0 0 0 / 0.3);
+  transform-origin: 50% 100%;
+  transition: transform 0.16s ease-out;
+}
+.m-dock svg {
+  width: 1.8rem;
+  height: 1.8rem;
+}
+.m-dock span {
+  position: absolute;
+  bottom: calc(100% + 1.3rem);
+  left: 50%;
+  border-radius: 0.45rem;
+  background: rgb(38 34 58 / 0.95);
+  padding: 0.25rem 0.7rem;
+  font-size: 0.85rem;
+  opacity: 0;
+  pointer-events: none;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.m-dock .live::after {
+  position: absolute;
+  bottom: -0.38rem;
+  left: 50%;
+  width: 0.26rem;
+  height: 0.26rem;
+  border-radius: 50%;
+  background: #fff;
+  content: '';
+  translate: -50% 0;
+}
+.m-dock button:focus-visible span {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .m-dock button:hover span {
+    opacity: 1;
+  }
+  .m-dock button:hover i {
+    transform: scale(1.32);
+  }
+  .m-dock button:hover + button i,
+  .m-dock button:has(+ button:hover) i {
+    transform: scale(1.14);
+  }
+}
+
+@container win (max-width: 34rem) {
+  .m-split {
+    flex-direction: column;
+  }
+  .m-split nav {
+    width: auto;
+    flex-direction: row;
+    padding: 0.5rem;
+  }
+  .m-split nav h3 {
+    display: none;
+  }
+  .m-split nav button {
+    min-height: 2.5rem;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 760px) {
+  .mac {
+    padding: 0;
+    padding-top: env(safe-area-inset-top);
+  }
+  .m-screen {
+    border-radius: 0;
+  }
+  .m-notch,
+  .m-bar time span {
+    display: none;
+  }
+  .m-bar {
+    height: 3rem;
+  }
+  .m-bar button {
+    min-width: 2.75rem;
+    height: 2.75rem;
+  }
+  .m-menu {
+    top: 3.1rem;
+  }
+  .m-menu button {
+    min-height: 2.75rem;
+  }
+  .m-win {
+    inset: 0.4rem !important;
+    width: auto !important;
+    height: auto !important;
+    min-width: 0;
+    resize: none;
+  }
+  .m-win > header {
+    height: 3rem;
+  }
+  .m-lights button {
+    width: 2.2rem;
+    height: 3rem;
+  }
+  .m-lights button::before {
+    width: 1rem;
+    height: 1rem;
+  }
+  .m-dock {
+    width: calc(100% - 0.8rem);
+    justify-content: space-between;
+    gap: 0.2rem;
+    margin-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    border-radius: 1.1rem;
+    padding: 0.4rem 0.4rem 0.6rem;
+  }
+  .m-dock i {
+    width: min(2.9rem, 11.6vw);
+    height: min(2.9rem, 11.6vw);
+    border-radius: 0.7rem;
+  }
+  .m-dock svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #panel[data-kind='desk'][open],
+  .m-win {
+    animation: none;
+    transition: none;
+  }
+}

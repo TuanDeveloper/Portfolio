@@ -1,57 +1,52 @@
 ---
-import Icon from './Icon.astro';
+/** Giới thiệu: tường ảnh trong phòng, ảnh hoàng hôn nằm ở khung lớn. */
 import { langOf, pick } from '@/i18n';
-const ICONS = ['BrainCircuit', 'Smartphone', 'PanelsTopLeft'];
 const lang = langOf(Astro.url);
 const T = pick(lang, {
   vi: {
-    s: 'Dịch vụ',
-    items: [
-      [
-        'Ứng dụng AI',
-        'Đưa Claude và các mô hình khác vào quy trình thật: trợ lý, tạo nội dung, tự động hóa công việc.',
-      ],
-      [
-        'App di động',
-        'App Flutter cho iOS và Android, từ giao diện đến thông báo đẩy và bản phát hành.',
-      ],
-      [
-        'Web full-stack',
-        'Website, trang quản trị và API với Next.js, NestJS và cơ sở dữ liệu phù hợp.',
-      ],
+    role: 'AI Developer · Giảng viên lập trình',
+    photo: 'Tuấn đứng ngắm hoàng hôn bên mặt nước',
+    facts: [
+      ['3.000+', 'học viên trên hệ thống LMS'],
+      ['300+', 'người dùng app học tiếng Trung'],
+      ['100+', 'khách hàng của Arka Interactive'],
     ],
   },
   en: {
-    s: 'Services',
-    items: [
-      [
-        'AI applications',
-        'Putting Claude and other models into real workflows: assistants, content generation and task automation.',
-      ],
-      [
-        'Mobile apps',
-        'Flutter apps for iOS and Android, from interface to push notifications and release builds.',
-      ],
-      [
-        'Full-stack web',
-        'Websites, admin areas and APIs with Next.js, NestJS and a database that fits.',
-      ],
+    role: 'AI Developer · Programming lecturer',
+    photo: 'Tuấn watching the sunset by the water',
+    facts: [
+      ['3,000+', 'students on the LMS platform'],
+      ['300+', 'users of the Chinese-learning app'],
+      ['100+', 'Arka Interactive customers'],
     ],
   },
 });
 ---
 
-<section id="dich-vu" class="tile p-6 sm:p-8 lg:col-span-4">
-  <h2 class="text-2xl font-bold">{T.s}</h2>
-  <ul class="mt-6 grid gap-6">
-    {T.items.map(([t, d], i) => (
-      <li class="flex gap-4">
-        <Icon name={ICONS[i]!} size={24} class="mt-0.5 shrink-0 text-violet-ink" />
+<section id="gioi-thieu" class="scene scene-me" data-mo>
+  <picture>
+    <source media="(width < 64rem)" srcset="/media/nha/tuong-anh-doc.webp" />
+    <img src="/media/nha/tuong-anh.webp" alt="" loading="lazy" class="scene-bg" />
+  </picture>
+  <img src="/media/tuan/hoang-hon.webp" alt={T.photo} loading="lazy" class="big" />
+  <img src="/media/tuan/chan-dung.webp" alt="" loading="lazy" class="small" />
+  <div class="scene-text">
+    <h2 class="sign" aria-label="Tuấn Trần">
+      {[...'Tuấn Trần'].map((c, i) => (
+        <span aria-hidden="true" style={`--i:${i}`}>
+          {c}
+        </span>
+      ))}
+    </h2>
+    <p>{T.role}</p>
+    <dl class="facts">
+      {T.facts.map(([n, t]) => (
         <div>
-          <h3 class="text-lg font-bold">{t}</h3>
-          <p class="mt-1 text-[0.95rem] leading-relaxed text-dim">{d}</p>
+          <dd>{n}</dd>
+          <dt>{t}</dt>
         </div>
-      </li>
-    ))}
-  </ul>
+      ))}
+    </dl>
+  </div>
 </section>

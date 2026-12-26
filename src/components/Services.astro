@@ -1,0 +1,117 @@
+---
+/**
+ * Dịch vụ: bấm một việc bên trái, tivi trong phòng chiếu ví dụ của việc đó.
+ * Khung .tv khớp đúng màn hình trong ảnh, đổi ảnh thì chỉnh lại số đo trong home.css.
+ */
+import Icon from './Icon.astro';
+import { SERVICES } from '@/data/home';
+import { dashboard, phone } from '@/data/mocks';
+import { PROJECTS, type Project } from '@/data/projects';
+import { href, langOf } from '@/i18n';
+const lang = langOf(Astro.url);
+const vi = lang === 'vi';
+const to = (id: Project['id']) =>
+  href(lang, `/du-an/${PROJECTS.find((p) => p.id === id)!.slug.vi}`);
+/** Chỗ xem kỹ hơn, theo thứ tự dịch vụ. */
+const MORE = [
+  ['/nha#phong', vi ? 'Xem căn phòng 3D' : 'View the 3D room'],
+  [to('mobile'), vi ? 'Xem dự án' : 'View project'],
+  [to('platform'), vi ? 'Xem dự án' : 'View project'],
+  [to('arka'), vi ? 'Xem dự án' : 'View project'],
+];
+const ASKS = vi
+  ? [
+      ['Giải pháp', 'Công nghệ', 'Lộ trình'],
+      ['Bảo trì', 'Nâng cấp', 'Kết nối hệ thống'],
+    ]
+  : [
+      ['Solution', 'Technology', 'Roadmap'],
+      ['Maintain', 'Upgrade', 'Integrate'],
+    ];
+---
+
+<section id="dich-vu" class="scene scene-tv" data-mo>
+  <picture>
+    <source media="(width < 64rem)" srcset="/media/nha/tivi-doc.webp" />
+    <img src="/media/nha/tivi.webp" alt="" loading="lazy" class="scene-bg" />
+  </picture>
+  <div class="tv-off"></div>
+  <div class="tv" aria-hidden="true">
+    <div class="on">
+      <img src="/media/nha/phong-nho.webp" alt="" loading="lazy" class="full" />
+    </div>
+    <div class="phones">
+      {(['home', 'lesson', 'quiz'] as const).map((k) => (
+        <span class="mock" set:html={phone(k, lang)} />
+      ))}
+    </div>
+    <div class="board">
+      <span class="mock" set:html={dashboard(lang)} />
+    </div>
+    <div class="arka">
+      <img src="/media/arka/editor.webp" alt="" loading="lazy" />
+      <video
+        data-auto
+        src="/media/films/meo-hop-giay.mp4"
+        poster="/media/films/meo-hop-giay.jpg"
+        muted
+        loop
+        playsinline
+        preload="none"
+      ></video>
+    </div>
+    {ASKS.map((l) => (
+      <div class="says">
+        {l.map((t) => (
+          <p>{t}</p>
+        ))}
+      </div>
+    ))}
+  </div>
+  <div class="scene-text jobs">
+    <h2 class="shine">{vi ? 'Dịch vụ' : 'Services'}</h2>
+    {SERVICES.map((s, i) => (
+      <details name="viec" open={i === 0} style={`--i:${i + 1}`}>
+        <summary>
+          <Icon name={s.icon} size={24} />
+          <span>{s[lang][0]}</span>
+        </summary>
+        <p>{s[lang][1]}</p>
+        <div>
+          <a href="#lien-he" data-need={i} class="block-btn">
+            {vi ? 'Nhận tư vấn' : 'Get advice'}
+          </a>
+          {MORE[i] && <a href={MORE[i][0]}>{MORE[i][1]}</a>}
+        </div>
+      </details>
+    ))}
+  </div>
+</section>
+
+<script>
+  const slides = document.querySelectorAll('.tv > div');
+  const items = [...document.querySelectorAll<HTMLDetailsElement>('.jobs details')];
+  const list = document.querySelector<HTMLElement>('.jobs')!;
+  items.forEach((d, i) => {
+    // luôn có một việc đang mở
+    d.querySelector('summary')!.addEventListener('click', (e) => d.open && e.preventDefault());
+    d.addEventListener('toggle', () => {
+      if (d.open) slides.forEach((s, k) => s.classList.toggle('on', k === i));
+    });
+  });
+
+  // tự chuyển lần lượt từng dịch vụ; khách bấm, chọn hoặc đưa chuột vào thì nhường khách
+  if (matchMedia('(prefers-reduced-motion: no-preference) and (width >= 64rem)').matches) {
+    const area = document.querySelector('.scene-tv')!;
+    list.classList.add('auto');
+    const stop = () => list.classList.remove('auto');
+    list.addEventListener('pointerdown', stop);
+    list.addEventListener('keydown', stop);
+    // vạch thời gian dưới tên dịch vụ chạy hết thì sang mục kế
+    list.addEventListener('animationend', (e) => {
+      if (e.animationName !== 'wait-bar' || !area.classList.contains('live')) return;
+      const at = items.findIndex((d) => d.open);
+      items[(at + 1) % items.length]!.open = true;
+    });
+  }
+</script>

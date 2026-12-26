@@ -12,7 +12,7 @@ const lang = langOf(Astro.url);
 const next = PROJECTS[(PROJECTS.indexOf(p) + 1) % PROJECTS.length]!;
 const T = pick(lang, {
   vi: {
-    back: 'Tất cả dự án',
+    back: 'Các dịch vụ',
     role: 'Vai trò',
     stack: 'Công nghệ',
     site: 'Trang sản phẩm',
@@ -24,7 +24,7 @@ const T = pick(lang, {
     note: 'Đây là dự án của công ty nên được trình bày ẩn danh. Hình trên trang là minh họa vẽ lại, dữ liệu trong hình không có thật.',
   },
   en: {
-    back: 'All projects',
+    back: 'Services',
     role: 'Role',
     stack: 'Technology',
     site: 'Product site',
@@ -41,14 +41,15 @@ const T = pick(lang, {
 <BaseLayout title={p.title[lang]} description={p.summary[lang]}>
   <main>
     <section class="relative isolate overflow-hidden pt-28 pb-16 lg:pb-24" style={TONES[p.id]}>
-      <div class="grid-bg absolute inset-0 -z-20"></div>
-      <div class="glow -top-40 right-0 -z-20 size-[48rem]"></div>
       <div class="wrap">
-        <a href={href(lang, '/#du-an')} class="inline-flex min-h-11 items-center gap-2 font-medium">
+        <a
+          href={href(lang, '/#dich-vu')}
+          class="inline-flex min-h-11 items-center gap-2 font-medium"
+        >
           <Icon name="ArrowLeft" size={18} />
           {T.back}
         </a>
-        <h1 class="mt-8 text-4xl sm:text-6xl lg:text-7xl">{p.title[lang]}</h1>
+        <h1 class="p-title mt-8 text-4xl sm:text-6xl lg:text-7xl">{p.title[lang]}</h1>
         <div class="mt-10 grid gap-10 lg:grid-cols-12 lg:gap-16">
           <p class="text-lg leading-relaxed lg:col-span-7 lg:text-xl">{p.overview[lang]}</p>
           <dl class="grid content-start gap-5 lg:col-span-5">
@@ -70,27 +71,32 @@ const T = pick(lang, {
             )}
           </dl>
         </div>
-        <div class="mx-auto mt-14 max-w-6xl">
+        <div class="p-show mx-auto mt-14 max-w-6xl" data-kind={p.id}>
           <ProjectVisual id={p.id} />
         </div>
         {p.private && <p class="mx-auto mt-8 max-w-6xl leading-relaxed">{T.note}</p>}
       </div>
     </section>
 
-    <section class="wrap grid gap-10 py-24 lg:grid-cols-12 lg:gap-16 lg:py-32">
+    <section data-mo class="wrap grid gap-10 py-24 lg:grid-cols-12 lg:gap-16 lg:py-32">
       <h2 class="h-lg lg:col-span-5">{p.id === 'platform' ? T.doneTeam : T.done}</h2>
-      <ul class="card px-6 sm:px-9 lg:col-span-7">
-        {p.done[lang].map((d) => (
-          <li class="border-t border-line first:border-t-0 py-5 text-lg leading-relaxed">{d}</li>
+      <ul class="p-done card overflow-hidden px-6 sm:px-9 lg:col-span-7">
+        {p.done[lang].map((d, i) => (
+          <li
+            style={`--i:${i}`}
+            class="border-t border-line first:border-t-0 py-5 text-lg leading-relaxed"
+          >
+            {d}
+          </li>
         ))}
       </ul>
     </section>
 
-    <section class="wrap grid gap-10 pb-24 lg:grid-cols-12 lg:gap-16 lg:pb-32">
+    <section data-mo class="wrap grid gap-10 pb-24 lg:grid-cols-12 lg:gap-16 lg:pb-32">
       <h2 class="h-lg lg:col-span-5">{T.how}</h2>
-      <div class="grid gap-12 lg:col-span-7">
-        {p.tech.map((t) => (
-          <div>
+      <div class="p-how grid gap-12 lg:col-span-7">
+        {p.tech.map((t, i) => (
+          <div style={`--i:${i}`}>
             <h3 class="text-xl lg:text-2xl">{t.title[lang]}</h3>
             <p class="mt-3 text-lg leading-relaxed text-dim">{t.text[lang]}</p>
           </div>
@@ -99,11 +105,11 @@ const T = pick(lang, {
     </section>
 
     {p.id === 'arka' && (
-      <section class="wrap pb-24 lg:pb-32">
+      <section data-mo class="wrap pb-24 lg:pb-32">
         <h2 class="h-lg">{T.films}</h2>
-        <div class="mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-8">
-          {FILMS.map((f) => (
-            <figure>
+        <div class="p-films mt-12 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-8">
+          {FILMS.map((f, i) => (
+            <figure style={`--i:${i}`}>
               <video
                 src={`/media/films/${f.id}.mp4`}
                 poster={`/media/films/${f.id}.jpg`}
@@ -123,7 +129,7 @@ const T = pick(lang, {
     <div class="wrap pb-20">
       <a
         href={href(lang, `/du-an/${next.slug.vi}`)}
-        class="card lift block p-8 sm:p-12"
+        class="p-next card lift block p-8 sm:p-12"
         style={TONES[next.id]}
       >
         <span class="flex items-center justify-between gap-6">

@@ -1,6 +1,9 @@
 ---
+/** Liên hệ: chọn dịch vụ, viết vài dòng rồi gửi qua Zalo hoặc email. Bên cạnh là các kênh như trụ trong phòng. */
 import ContactIcon from './ContactIcon.astro';
+import Icon from './Icon.astro';
 import { CONTACTS, contactLabel } from '@/config/site';
+import { SERVICES } from '@/data/home';
 import { langOf, pick } from '@/i18n';
 const lang = langOf(Astro.url);
 const dev = import.meta.env.DEV;
@@ -8,51 +11,162 @@ const list = CONTACTS.filter((c) => c.href || dev);
 const missing = CONTACTS.filter((c) => !c.href).map((c) => c.label);
 if (!dev && missing.length && lang === 'vi')
   console.warn(`[portfolio] Chưa điền liên hệ (src/config/site.ts): ${missing.join(', ')}`);
+const get = (label: string) => CONTACTS.find((c) => c.label === label && c.href);
+const mail = get('Email');
+const zalo = get('Zalo');
+const direct = CONTACTS.filter((c) => c.href && (c.icon === 'Mail' || c.icon === 'Phone'));
+/** Màu thương hiệu, giống trụ liên hệ trong phòng. */
+const TINT: Record<string, string> = {
+  Email: '#e5432f',
+  Zalo: '#0a68ff',
+  GitHub: '#2b3140',
+  LinkedIn: '#0a66c2',
+  Facebook: '#1877f2',
+  Discord: '#5865f2',
+  TikTok: '#121218',
+};
 const T = pick(lang, {
   vi: {
-    h: 'Kể tôi nghe ý tưởng của bạn',
-    lead: 'Vài dòng về việc bạn cần là đủ để bắt đầu.',
+    h: 'Gửi yêu cầu tư vấn',
     soon: 'Thông tin liên hệ sẽ sớm được cập nhật.',
     empty: 'Chưa điền',
+    tell: 'Mô tả yêu cầu',
+    hint: 'Ví dụ: Website đặt món cho quán cà phê',
+    zalo: 'Gửi qua Zalo',
+    mail: 'Gửi qua email',
+    copied: 'Đã sao chép nội dung. Vui lòng dán vào Zalo để gửi.',
+    failed:
+      'Zalo đã mở. Trình duyệt không cho chép tự động, bạn chép nội dung ở trên rồi dán vào Zalo.',
+    hello: 'Chào Tuấn, tôi cần tư vấn',
+    subject: 'liên hệ từ tuanmentor.com',
   },
   en: {
-    h: 'Tell me about your idea',
-    lead: 'A few lines about what you need are enough to start.',
+    h: 'Request a consultation',
     soon: 'Contact details are coming soon.',
     empty: 'Not set',
+    tell: 'Describe your request',
+    hint: 'For example: an ordering website for a café',
+    zalo: 'Send by Zalo',
+    mail: 'Send by email',
+    copied: 'Copied. In Zalo, paste it into the message box and send.',
+    failed:
+      'Zalo is open. Your browser blocked copying, so please copy the text above and paste it there.',
+    hello: 'Hi Tuấn, I would like advice on',
+    subject: 'message from tuanmentor.com',
   },
 });
 ---
 
-<section id="lien-he" class="tile tile-blue p-6 sm:p-8 lg:col-span-5">
-  <h2 class="text-3xl font-bold sm:text-4xl">{T.h}</h2>
-  <p class="mt-3">{list.length ? T.lead : T.soon}</p>
-  <ul class="mt-6">
-    {list.map((c) => {
+<section id="lien-he" class="scene scene-ask" data-mo>
+  <img src="/media/nha/ban.webp" alt="" loading="lazy" class="scene-bg" />
+  <div class="glass">
+    <h2>{T.h}</h2>
+    {!list.length && <p>{T.soon}</p>}
+    {(mail || zalo) && (
+      <form
+        class="ask"
+        data-hello={T.hello}
+        data-subject={T.subject}
+        data-mail={mail?.href}
+        data-zalo={zalo?.href}
+        data-copied={T.copied}
+        data-failed={T.failed}
+      >
+        <fieldset>
+          <legend class="sr-only">{T.h}</legend>
+          {SERVICES.map((s, i) => (
+            <label>
+              <input type="radio" name="need" value={s[lang][0]} checked={i === 0} />
+              <span>
+                <Icon name={s.icon} size={18} />
+                {s[lang][0]}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        <label for="ask-text">{T.tell}</label>
+        <textarea
+          id="ask-text"
+          name="text"
+          rows="3"
+          maxlength="800"
+          placeholder={T.hint}
+        ></textarea>
+        <div class="flex flex-wrap gap-3">
+          {zalo && (
+            <button type="submit" value="zalo" class="block-btn">
+              <ContactIcon contact={zalo} />
+              {T.zalo}
+            </button>
+          )}
+          {mail && (
+            <button type="submit" value="mail" class="go">
+              <ContactIcon contact={mail} />
+              {T.mail}
+            </button>
+          )}
+        </div>
+        <p role="status"></p>
+      </form>
+    )}
+    <p class="direct">
+      {direct.map((c) => (
+        <a href={c.href}>
+          <ContactIcon contact={c} size={18} />
+          {c.value}
+        </a>
+      ))}
+    </p>
+  </div>
+  <ul class="kiosk">
+    {list.map((c, i) => {
       const Tag = c.href ? 'a' : 'div';
-      const web = c.href.startsWith('http');
       return (
-        <li class="border-t border-white/20">
+        <li style={`--i:${i}`}>
           <Tag
             {...(c.href ? { href: c.href } : {})}
-            {...(web ? { target: '_blank', rel: 'noopener' } : {})}
-            class="group flex items-center justify-between gap-4 py-1.5 sm:gap-6"
+            {...(c.href.startsWith('http') ? { target: '_blank', rel: 'noopener' } : {})}
           >
-            <span class="font-bold">{contactLabel(c, lang)}</span>
-            <span class="flex min-w-0 items-center gap-3">
-              <span
-                class="min-w-0 text-right leading-snug"
-                set:html={c.href ? c.value.replace('@', '<wbr>@') : T.empty}
-              />
-              {c.href && (
-                <span class="grid size-11 shrink-0 place-items-center rounded-full bg-white/15 transition-colors group-hover:bg-white group-hover:text-[#0349bc]">
-                  <ContactIcon contact={c} />
-                </span>
-              )}
+            <span class="app" style={`--c:${TINT[c.label] ?? '#16a765'}`}>
+              <ContactIcon contact={c} size={30} />
             </span>
+            <span>{c.href ? contactLabel(c, lang) : T.empty}</span>
           </Tag>
         </li>
       );
     })}
   </ul>
 </section>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('form.ask');
+  if (form) {
+    const { hello, subject, mail, zalo, copied, failed } = form.dataset;
+    const status = form.querySelector<HTMLElement>('[role=status]')!;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      const need = String(data.get('need'));
+      const more = String(data.get('text')).trim();
+      const text = `${hello}: ${need}.${more ? `\n${more}` : ''}`;
+      if ((e.submitter as HTMLButtonElement | null)?.value === 'mail') {
+        location.href = `${mail}?subject=${encodeURIComponent(`${need}: ${subject}`)}&body=${encodeURIComponent(text)}`;
+        return;
+      }
+      // Zalo không nhận tin nhắn soạn sẵn qua đường dẫn: chép sẵn để khách dán vào
+      const copy = navigator.clipboard?.writeText(text) ?? Promise.reject(new Error('clipboard'));
+      copy.then(
+        () => (status.textContent = copied!),
+        () => (status.textContent = failed!),
+      );
+      open(zalo, '_blank', 'noopener');
+    });
+    // bấm "Hỏi về việc này" ở một dịch vụ thì mẫu chọn sẵn dịch vụ đó
+    document.querySelectorAll<HTMLElement>('[data-need]').forEach((a) =>
+      a.addEventListener('click', () => {
+        form.querySelectorAll<HTMLInputElement>('[name=need]')[Number(a.dataset.need)]!.checked =
+          true;
+      }),
+    );
+  }
+</script>
