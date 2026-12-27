@@ -6,12 +6,20 @@ import Mark from '@/components/Mark.astro';
 import '@/styles/global.css';
 import '@/styles/nha.css';
 import '@/styles/mac.css';
+import { LOOKS } from '@/scripts/nha/guest';
+const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
+const swatches = [
+  [1, 'Màu áo', LOOKS.top],
+  [2, 'Màu tóc', LOOKS.hair],
+  [3, 'Màu da', LOOKS.skin],
+] as const;
 const nav = [
   ['services', 'Layers', 'Dịch vụ'],
   ['desk', 'Monitor', 'Máy tính'],
   ['skills', 'Cpu', 'Kỹ năng'],
   ['bio', 'UserRound', 'Tiểu sử'],
   ['contact', 'MessageCircle', 'Liên hệ'],
+  ['guests', 'Users', 'Khách'],
 ] as const;
 ---
 
@@ -29,14 +37,16 @@ const nav = [
     <meta name="theme-color" content="#0b0f24" />
     <script is:inline>
       // tới từ trang chủ: giữ ảnh căn phòng cho đến khi cảnh 3D sẵn sàng
-      if (location.hash) document.documentElement.classList.add('direct');
+      // bấm "Vào nhà": bỏ qua màn giới thiệu, mở thẳng chỗ tạo nhân vật
+      if (location.hash === '#phong') document.documentElement.classList.add('guest');
+      else if (location.hash) document.documentElement.classList.add('direct');
     </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <Font cssVariable="--font-text" preload={[{ weight: '400' }]} />
     <Font cssVariable="--font-soft" preload={[{ weight: '700' }]} />
   </head>
   <body class="nha-page">
-    <main id="nha" data-state="loading">
+    <main id="nha" data-state="loading" tabindex="-1">
       <div class="veil" aria-hidden="true"></div>
       <picture class="still" aria-hidden="true">
         <source media="(max-aspect-ratio: 4/5)" srcset="/media/nha/phong-doc.webp" />
@@ -69,6 +79,51 @@ const nav = [
         </div>
       </section>
 
+      <p class="opening" aria-hidden="true">
+        Đang mở cổng
+      </p>
+
+      <form id="make" autocomplete="off" aria-labelledby="make-title">
+        <h2 id="make-title">Tạo nhân vật của bạn</h2>
+        <label for="make-name">Tên của bạn</label>
+        <input
+          id="make-name"
+          type="text"
+          maxlength="20"
+          placeholder="Ví dụ: Minh Anh"
+          aria-describedby="make-note make-error"
+          enterkeyhint="go"
+        />
+        <p id="make-note">Tên và nhân vật sẽ hiện trên bảng khách, ai vào nhà cũng thấy.</p>
+        <p id="make-error" role="alert"></p>
+        <fieldset data-part="0" class="cuts">
+          <legend>Kiểu tóc</legend>
+          {LOOKS.style.map((name) => (
+            <button type="button">{name}</button>
+          ))}
+        </fieldset>
+        {swatches.map(([part, label, list]) => (
+          <fieldset data-part={part}>
+            <legend>{label}</legend>
+            {list.map(([name, c]) => (
+              <button type="button" aria-label={name} title={name} style={`--c:${hex(c)}`} />
+            ))}
+          </fieldset>
+        ))}
+        <button id="make-dice" type="button" class="alt">
+          <Icon name="Dices" size={20} />
+          Đổi ngẫu nhiên
+        </button>
+        <div class="row">
+          <button id="make-go" type="submit" class="act">
+            Vào nhà
+          </button>
+          <button id="make-skip" type="button" class="alt">
+            Không ghi tên
+          </button>
+        </div>
+      </form>
+
       <header class="hud">
         <button id="leave" type="button" class="brand" aria-label="Ra mặt tiền">
           <Mark />
@@ -82,6 +137,11 @@ const nav = [
       </header>
 
       <button id="prompt" type="button" class="hud" hidden></button>
+
+      <button id="jump" type="button" class="hud">
+        <Icon name="ArrowUpFromLine" size={20} />
+        Nhảy
+      </button>
 
       <div id="dots" class="hud" aria-hidden="true"></div>
 

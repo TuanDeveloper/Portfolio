@@ -1,0 +1,16 @@
+{
+  // Dịch vụ nhỏ nằm cạnh trang chính: chỉ nhận đường dẫn /api/khach, mọi trang khác vẫn do Pages phục vụ.
+  "name": "tuanmentor-khach",
+  "main": "src/index.js",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "send_metrics": false,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "tuanmentor.com/api/khach", "zone_name": "tuanmentor.com" },
+    { "pattern": "www.tuanmentor.com/api/khach", "zone_name": "tuanmentor.com" },
+  ],
+  "durable_objects": { "bindings": [{ "name": "SO_KHACH", "class_name": "SoKhach" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SoKhach"] }],
+}

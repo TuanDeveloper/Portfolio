@@ -830,7 +830,7 @@ header.hud .brand:hover {
     translate: none;
   }
   #bip {
-    width: min(20rem, calc(100vw - 49rem));
+    width: min(20rem, calc(100vw - 56rem));
   }
 }
 @media (max-width: 1100px) {
@@ -1000,4 +1000,392 @@ header.hud .call:hover {
 }
 [data-state='failed'] .still {
   display: none;
+}
+
+/* tạo nhân vật: khung bên phải, màn hình dọc thì nằm dưới */
+#make {
+  position: absolute;
+  top: 5rem;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  z-index: 6;
+  width: min(25rem, 46vw);
+  height: fit-content;
+  max-height: calc(100% - 6.5rem);
+  margin-block: auto;
+  overflow-y: auto;
+  border: 1px solid var(--edge);
+  border-radius: 1.5rem;
+  background: #10163a;
+  padding: 1.5rem;
+}
+[data-state]:not([data-state='make']) #make {
+  display: none;
+}
+[data-state='make'] .intro,
+[data-state='come'] .intro {
+  visibility: hidden;
+  opacity: 0;
+}
+#nha[data-state='make'] header.hud {
+  display: flex;
+}
+#make h2 {
+  margin-bottom: 1.1rem;
+  font-size: 1.5rem;
+  opacity: 1;
+  translate: none;
+}
+#make label,
+#make legend {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+#make input {
+  width: 100%;
+  border: 1px solid #6c7cc4;
+  border-radius: 0.9rem;
+  background: #0a0f2b;
+  padding: 0.75rem 1rem;
+  font-size: 1.1rem;
+}
+#make input::placeholder {
+  color: #96a2d0;
+}
+#make input[aria-invalid] {
+  border-color: #ff9a80;
+}
+#make-note,
+#make-error {
+  margin-top: 0.5rem;
+  color: var(--soft);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+#make-error {
+  color: #ffb3a0;
+}
+#make-error:empty {
+  display: none;
+}
+#make fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.9rem;
+}
+#make fieldset button {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0.3rem solid #10163a;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.28);
+  cursor: pointer;
+}
+#make fieldset [aria-pressed='true'] {
+  box-shadow: 0 0 0 3px #4fe0ff;
+}
+#make .cuts button {
+  width: auto;
+  flex: 1;
+  border: 0;
+  border-radius: 0.8rem;
+  background: #1d2659;
+  padding: 0 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+#make-dice {
+  width: 100%;
+  min-height: 2.75rem;
+  margin-top: 1rem;
+  gap: 0.5rem;
+  font-weight: 500;
+}
+/* nút vào nhà luôn thấy, kể cả khi khung phải cuộn */
+#make .row {
+  position: sticky;
+  bottom: -1.5rem;
+  z-index: 1;
+  margin: 0.2rem -0.5rem -1.5rem;
+  background: #10163a;
+  padding: 0.5rem 0.5rem 1.5rem;
+}
+#make .act {
+  flex: 1;
+}
+#make .row .alt {
+  padding-inline: 1.1rem;
+  font-weight: 500;
+}
+@media (max-aspect-ratio: 1/1) {
+  #make {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 72%;
+    border-width: 1px 0 0;
+    border-radius: 1.4rem 1.4rem 0 0;
+    padding: 1.1rem 1.1rem max(1.1rem, env(safe-area-inset-bottom));
+  }
+  #make h2 {
+    margin-bottom: 0.7rem;
+    font-size: 1.25rem;
+  }
+  #make fieldset {
+    display: block;
+    margin-top: 0.45rem;
+  }
+  #make .cuts {
+    display: flex;
+    margin-top: 0.7rem;
+  }
+  #make .cuts legend {
+    display: none;
+  }
+  #make fieldset:not(.cuts) legend {
+    float: left;
+    width: 4.3rem;
+    margin: 0;
+    line-height: 2.6rem;
+  }
+  #make fieldset:not(.cuts) button {
+    width: 2.5rem;
+    height: 2.5rem;
+    margin-right: min(0.15rem, 0.6vw - 0.12rem);
+  }
+  #make-dice {
+    margin-top: 0.6rem;
+  }
+  #make .row {
+    bottom: -1.1rem;
+    margin: 0 -0.5rem -1.1rem;
+    padding-bottom: max(1.1rem, env(safe-area-inset-bottom));
+  }
+}
+/* tới từ nút "Vào nhà": chờ cảnh 3D trên nền tối, không hiện màn giới thiệu */
+.opening {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  display: none;
+  place-items: center;
+  color: #cfd8ff;
+  font-size: 1.1rem;
+}
+.guest [data-state='loading'] .intro {
+  visibility: hidden;
+}
+.guest [data-state='loading'] .opening {
+  display: grid;
+}
+
+/* nút nhảy, chỉ cần trên màn hình cảm ứng */
+#jump {
+  position: absolute;
+  right: 1rem;
+  bottom: calc(var(--pad) + 9rem);
+  z-index: 4;
+  display: none;
+  width: 4.2rem;
+  height: 4.2rem;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #4fe0ff;
+  border-radius: 50%;
+  background: var(--glass);
+  font-size: 0.82rem;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+#jump:active {
+  background: #202a5c;
+}
+#nha {
+  outline: none;
+}
+@media (pointer: coarse) {
+  [data-state='play'] #jump {
+    display: flex;
+  }
+  [data-state='play']:has(#prompt:not([hidden])) #jump,
+  [data-state='play']:has(#bip.open) #jump {
+    display: none;
+  }
+}
+
+/* sổ khách */
+.wish label,
+.pad-top {
+  display: block;
+  margin: 0.9rem 0 0.4rem;
+  font-weight: 700;
+}
+.wish > :first-child {
+  margin-top: 0;
+}
+.wish .lead {
+  margin-bottom: 0;
+}
+.wish .rename,
+.wish .wipe {
+  min-height: 2.75rem;
+  padding: 0 0.3rem;
+  color: #7ff0ff;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.wish .wipe[hidden] {
+  display: none;
+}
+.wish input,
+.wish textarea {
+  display: block;
+  width: 100%;
+  border: 1px solid #6c7cc4;
+  border-radius: 0.9rem;
+  background: #0a0f2b;
+  padding: 0.75rem 1rem;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  resize: none;
+}
+.wish ::placeholder {
+  color: #96a2d0;
+}
+.pad-top {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+.pad {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 2;
+  border: 1px dashed #6c7cc4;
+  border-radius: 0.9rem;
+  background: #0a0f2b;
+  cursor: crosshair;
+  touch-action: none;
+}
+.wish .fault {
+  margin-top: 0.7rem;
+  color: #ffb3a0;
+}
+.wish .fault:empty {
+  display: none;
+}
+.wish .act {
+  width: 100%;
+  margin-top: 0.9rem;
+}
+#panel[data-kind='guests'] {
+  width: min(34rem, calc(100vw - 1.5rem));
+}
+#panel .count {
+  margin: 0 0 0.6rem;
+}
+.guests li {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  border-top: 1px solid rgb(150 170 255 / 0.14);
+  padding: 0.7rem 0;
+}
+.guests canvas {
+  width: 3rem;
+  flex: none;
+}
+.guests .ink {
+  width: 6.5rem;
+}
+.guests div {
+  flex: 1;
+  min-width: 0;
+}
+.guests b {
+  margin-right: 0.7rem;
+  overflow-wrap: anywhere;
+}
+.guests span {
+  color: #cfd8ff;
+  font-size: 0.88rem;
+}
+.guests .on {
+  color: #8ff0c8;
+}
+.guests p {
+  margin-top: 0.15rem;
+  color: #ffe2bf;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* chỉ chủ nhà thấy */
+.host button,
+.guests .tools button {
+  min-height: 2.75rem;
+  color: #ffb3a0;
+  font-size: 0.95rem;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.guests li:has(.tools) {
+  flex-wrap: wrap;
+}
+.guests .tools {
+  display: flex;
+  flex: 0 0 100%;
+  gap: 1.2rem;
+  padding-left: 3.9rem;
+}
+.guests .tools .sure {
+  border-radius: 0.7rem;
+  background: #ff5a2e;
+  padding: 0 0.9rem;
+  color: #1a0703;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* chỉ hiện khi dùng phím Tab: trên bảng khách đã có nút bấm */
+#prompt.quiet:not(:focus-visible) {
+  opacity: 0;
+  pointer-events: none;
+}
+/* chấm cam mời khách xem bảng, tắt sau lần xem đầu */
+#nav button {
+  position: relative;
+}
+#nav [data-go='guests']:not(.seen)::after {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #ff7a3d;
+  content: '';
+  animation: call-in 1.4s ease-in-out infinite alternate;
+}
+@keyframes call-in {
+  to {
+    scale: 1.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #nav [data-go='guests']::after {
+    animation: none;
+  }
 }

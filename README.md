@@ -22,3 +22,18 @@ npm run verify   # kiểm tra kiểu, lint, build ra dist/
 | Mã màu                                 | `src/styles/global.css`           |
 
 Kênh liên hệ để trống không hiện trên bản build. Khi đưa lên mạng, đặt biến `SITE_URL` là địa chỉ thật trước khi build.
+
+## Sổ khách của trang `/nha`
+
+Thư mục `khach/` là một Cloudflare Worker riêng, giữ tên khách và báo ngay cho mọi người đang xem.
+
+```powershell
+cd khach
+npm install
+npm run dev      # chạy ở máy, trang dev tự nối vào
+npm test         # chạy khi npm run dev đang mở
+npm run deploy   # đưa lên mạng
+npm run khoa     # tạo khóa chủ nhà mới, để lối tắt "Quản lý khách" ngoài màn hình
+```
+
+Mở lối tắt đó để xóa lời chúc, chữ ký hoặc khách ngay trong khung "Khách ghé nhà". Ai có đường dẫn này đều xóa được, nên không gửi cho người khác. Lộ thì chạy lại `npm run khoa`. Khi thử ở máy, đặt `CHU_NHA` trong `khach/.dev.vars`.

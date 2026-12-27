@@ -1,4 +1,4 @@
-/** Năm góc trong phòng, xếp theo thứ tự trên thanh nút: chỗ đứng của khách, chỗ của Bíp và các khung hình quay cận. */
+/** Sáu góc trong phòng, xếp theo thứ tự trên thanh nút: chỗ đứng của khách, chỗ của Bíp và các khung hình quay cận. */
 import { HOME_X, SPOT } from './office';
 
 type V3 = [number, number, number];
@@ -10,7 +10,7 @@ export interface Shot {
   tall: number;
 }
 export interface Station {
-  id: 'services' | 'desk' | 'skills' | 'bio' | 'contact';
+  id: 'services' | 'desk' | 'skills' | 'bio' | 'contact' | 'guests';
   name: string;
   /** Chữ trên nút mở bảng chi tiết. */
   open: string;
@@ -31,11 +31,11 @@ const back = (x: number, y: number, wide: number, tall: number, z = -8.8): Shot 
   wide,
   tall,
 });
-const { gallery, phone, shelf, board } = SPOT;
-/** Nhìn thẳng vào màn hình dịch vụ đang quay chéo. */
-const display = (wide: number, tall: number): Shot => ({
-  at: [HOME_X + board.x, board.y, board.z],
-  from: [Math.sin(board.ry), 0.04, Math.cos(board.ry)],
+const { gallery, phone, shelf, board, guests } = SPOT;
+/** Nhìn thẳng vào màn hình dịch vụ hoặc bảng khách đang quay chéo. */
+const display = (wide: number, tall: number, s = board): Shot => ({
+  at: [HOME_X + s.x, s.y, s.z],
+  from: [Math.sin(s.ry), 0.04, Math.cos(s.ry)],
   wide,
   tall,
 });
@@ -103,5 +103,17 @@ export const STATIONS: Station[] = [
     bip: [HOME_X - 1.5, 3.6, -6.4],
     shot: back(phone.x, phone.y, 2.6, 4.5, phone.z),
     parts: [back(phone.x, phone.y, 2, 3.6, phone.z)],
+  },
+  {
+    id: 'guests',
+    name: 'Khách',
+    open: 'Để lại lời chúc',
+    say: 'Bảng ghi tên khách ghé nhà. Bạn để lại lời chúc hoặc chữ ký nhé, bảng sẽ hiện ngay.',
+    x: HOME_X - 6.8,
+    z: 0.2,
+    face: Math.PI + guests.ry,
+    bip: [HOME_X - 5.9, 2.5, -3],
+    shot: display(3.7, 3.4, guests),
+    parts: [display(3.2, 3.1, guests)],
   },
 ];

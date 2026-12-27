@@ -6,10 +6,12 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { Avatar, Robot } from './actors';
 import { buildFront, FOG } from './front';
+import { tidy, tidyWish } from '../../../khach/src/ten.js';
+import { dropKey, load, openBook, randomPick, save, takeKey, toLook } from './guest';
 import { answer } from './guide';
 import { drawWet, loadFont } from './kit';
 import { buildOffice, HOME_X, LINKS } from './office';
-import { PANELS } from './panels';
+import { live, PANELS } from './panels';
 import { collide, findPath } from './path';
 import type { Pt } from './path';
 import { STATIONS } from './stations';
@@ -62,10 +64,12 @@ async function boot() {
   let office: ReturnType<typeof buildOffice> | undefined;
   let reflect = true;
 
-  const me = new Avatar(
-    { top: 0x2f6bff, pants: 0x1c2342, hair: 0x1b1622, skin: 0xefbd99, bag: 0xff5a2e },
-    !low,
-  );
+  const saved = load();
+  const me = new Avatar(toLook(saved.look), !low);
+  /** Đèn soi mặt nhân vật lúc khách đang chọn trang phục. */
+  const lamp = new THREE.PointLight(0xffe6cc, 0, 12, 1.5);
+  lamp.position.set(1.6, 2.9, 9);
+  front.group.add(lamp);
   const bip = new Robot();
   bip.root.add(new THREE.PointLight(0x7cc1fe, 4, 6, 1.8));
   me.root.visible = bip.root.visible = false;
@@ -113,10 +117,25 @@ async function boot() {
   let at: Station | null = null;
   /** Phần đang xem trong góc, chỉ dùng trên màn hình dọc. */
   let part = 0;
-  /** Giây kể từ lúc bấm "Vào nhà": máy quay tiến tới cửa. */
-  let entering = -1;
+  /** Khách đang tạo nhân vật ở sân trước. */
+  let making = false;
+  /** Nhân vật đang đi từ sân vào cửa; gọi hàm này khi tới nơi. */
+  let coming: (() => void) | null = null;
+  /** Nhân vật xoay một vòng khi đổi trang phục, 1 giảm về 0. */
+  let spin = 0;
   /** Đang ngồi vào bàn: `t` giây từ lúc bắt đầu, `on` là máy đang mở. */
   let seat: { t: number; x: number; z: number; walk: number; on: boolean } | null = null;
+  /** Vận tốc theo phương đứng khi nhảy. */
+  let rush = 0;
+  const jump = () => {
+    if (!inside || busy || panel.open || pos.y > 0) return;
+    stand();
+    if (at) {
+      at = null;
+      paint();
+    }
+    rush = 6;
+  };
   const keys = new Set<string>();
   const seen = new Set<string>();
   const pos = me.root.position;
@@ -180,6 +199,8 @@ async function boot() {
     el('dots').innerHTML =
       n > 1 ? at!.parts.map((_, i) => `<i${i === part ? ' class="on"' : ''}></i>`).join('') : '';
     prompt.hidden = !at || busy;
+    // bảng khách đã có nút riêng ngay trên bảng
+    prompt.classList.toggle('quiet', at?.id === 'guests');
     if (at) prompt.textContent = at.open;
     for (const b of nav) {
       if (b.dataset.go === at?.id) b.setAttribute('aria-current', 'true');
@@ -248,28 +269,36 @@ async function boot() {
   };
 
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const swap = async (into: boolean) => {
+  /** Đổi cảnh sau màn tối; `place` đặt nhân vật vào chỗ mới lúc màn đang che. */
+  const swap = async (to: 'play' | 'ready' | 'make', place = () => {}) => {
+    const into = to === 'play';
     host.classList.add('fade');
     await wait(380);
     inside = into;
+    making = to === 'make';
+    coming = null;
+    front.open(0);
+    rush = 0;
+    place();
     front.group.visible = !into;
     if (into && !office) {
       office = buildOffice(low, still);
       office.setReflect(reflect);
+      if (booked) office.guests.set(live.book, live.mine);
       scene.add(office.group);
     }
     if (office) office.group.visible = into;
-    me.root.visible = bip.root.visible = into;
+    bip.root.visible = into;
+    me.root.visible = into || making;
     scene.fog = into ? null : nightFog;
     scene.background = into ? dark : null;
     hemi.intensity = into ? 1.15 : 1.5;
-    entering = -1;
     at = null;
     path = [];
     yaw = 0;
     zoom = 1;
     snap = true;
-    host.dataset.state = into ? 'play' : 'ready';
+    host.dataset.state = to;
     await renderer.compileAsync(scene, camera).catch(() => {});
     host.classList.remove('fade');
     // lúc dựng phòng khung hình khựng một nhịp, không tính là máy chậm
@@ -277,35 +306,208 @@ async function boot() {
     busy = false;
     paint();
   };
-  /** `direct`: khách tới từ trang chủ, vào thẳng phòng không qua mặt tiền. */
-  const enter = async (direct = false) => {
-    if (busy) return;
+  const enter = async () => {
     busy = true;
-    host.classList.add('enter');
-    if (!still && !direct) {
-      entering = 0;
-      await wait(1150);
-    }
     stand();
-    pos.set(HOME_X, 0, 0.6);
-    me.root.rotation.y = Math.PI;
-    bip.root.position.set(HOME_X + 1.5, 1.9, 0.6);
-    await swap(true);
-    host.classList.remove('enter');
+    await swap('play', () => {
+      pos.set(HOME_X, 0, 2.7);
+      me.root.rotation.y = Math.PI;
+      bip.root.position.set(HOME_X + 1.5, 1.9, 0.6);
+    });
+    walkTo({ x: HOME_X, z: 0.6 });
+    const how = touch
+      ? 'Chạm xuống sàn để đi, bấm Nhảy để nhảy'
+      : 'Bấm xuống sàn hoặc dùng phím mũi tên để đi, phím cách để nhảy';
     say(
-      'Chào bạn, tôi là Bíp! Bạn cần làm web, làm app hay tư vấn công nghệ? Bấm Dịch vụ để xem, hoặc Liên hệ để trao đổi ngay.',
+      `${live.named ? `Chào ${saved.name}!` : 'Chào bạn, tôi là Bíp!'} ${how}. Bạn cần làm web, làm app hay tư vấn công nghệ thì bấm Dịch vụ, hoặc Liên hệ để trao đổi ngay.`,
     );
-    nav[0]!.focus({ preventScroll: true });
+    // để bàn phím điều khiển nhân vật ngay, bấm Tab vẫn tới các nút
+    host.focus({ preventScroll: true });
+    clearTimeout(hint);
+    hint = window.setTimeout(() => {
+      const mine = live.book?.list.find((p) => p.id === live.mine);
+      if (inside && !panel.open && !mine?.wish && !mine?.sign && !seen.has('guests'))
+        say('Trước khi về, bạn để lại lời chúc hoặc chữ ký ở bảng Khách bên trái nhé.');
+    }, 30_000);
   };
-  el('start').onclick = () => enter();
+  let hint = 0;
   const leave = async () => {
-    if (busy || !inside) return;
+    if (busy || !(inside || making)) return;
     busy = true;
     stand();
-    await swap(false);
+    await swap('ready');
     el('start').focus({ preventScroll: true });
   };
   el('leave').onclick = leave;
+
+  // ---------- khách tạo nhân vật rồi đi vào nhà ----------
+  const form = el<HTMLFormElement>('make');
+  const nameBox = el<HTMLInputElement>('make-name');
+  const error = el('make-error');
+  /** Khung nhập nằm dưới màn hình dọc thay vì bên phải. */
+  const sheet = () => host.clientWidth <= host.clientHeight;
+  /** Lối đi trước nhà: cao dần từ sân lên thềm cửa. */
+  const GATE = { z: 5.4, door: -6.5 };
+  const yard = (z: number) => 0.11 + 0.17 * THREE.MathUtils.smoothstep(-z, 2.2, 3.7);
+  const dress = (twirl = true) => {
+    me.dress(toLook(saved.look));
+    if (twirl && !still) spin = 1;
+    for (const set of form.querySelectorAll<HTMLElement>('[data-part]'))
+      [...set.querySelectorAll('button')].forEach((b, i) =>
+        b.setAttribute('aria-pressed', String(saved.look[Number(set.dataset.part)] === i)),
+      );
+  };
+  for (const set of form.querySelectorAll<HTMLElement>('[data-part]'))
+    [...set.querySelectorAll('button')].forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          saved.look[Number(set.dataset.part)] = i;
+          dress();
+        }),
+    );
+  el('make-dice').onclick = () => {
+    saved.look = randomPick();
+    dress();
+  };
+  const fault = (text: string) => {
+    error.textContent = text;
+    nameBox.toggleAttribute('aria-invalid', !!text);
+    if (text) nameBox.focus();
+  };
+  nameBox.oninput = () => {
+    if (error.textContent) fault('');
+    me.name(nameBox.value.trim().slice(0, 20));
+  };
+  const make = async () => {
+    if (busy || making) return;
+    busy = true;
+    const place = () => {
+      pos.set(0, yard(GATE.z), GATE.z);
+      me.root.rotation.y = 0;
+      me.carry(true);
+      me.sit(0, 0);
+      me.name(saved.name);
+      me.showName(true);
+      nameBox.value = saved.name;
+      fault('');
+      dress(false);
+    };
+    if (inside || host.dataset.state === 'loading') {
+      stand();
+      await swap('make', place);
+    } else {
+      // từ màn mở đầu: máy quay lướt thẳng xuống sân
+      place();
+      making = me.root.visible = true;
+      host.dataset.state = 'make';
+      busy = false;
+    }
+    if (!touch) nameBox.focus({ preventScroll: true });
+  };
+  el('start').onclick = () => make();
+  live.again = () => {
+    panel.close();
+    void make();
+  };
+  const come = async () => {
+    save(saved);
+    (document.activeElement as HTMLElement | null)?.blur();
+    busy = true;
+    making = false;
+    host.dataset.state = 'come';
+    if (!still) await new Promise<void>((ok) => (coming = ok));
+    await enter();
+  };
+  let sending = false;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (sending || !making) return;
+    const name = tidy(nameBox.value);
+    if (!name)
+      return fault(
+        nameBox.value.trim()
+          ? 'Tên này chưa dùng được. Bạn nhập từ 2 đến 20 ký tự, không có số điện thoại hay đường dẫn.'
+          : 'Bạn chưa nhập tên.',
+      );
+    sending = true;
+    el<HTMLButtonElement>('make-go').disabled = true;
+    const r = await book.join({ ...saved, name });
+    sending = false;
+    el<HTMLButtonElement>('make-go').disabled = false;
+    if (!making) return;
+    if (r === 'ten') return fault('Tên này chưa dùng được, bạn chọn tên khác nhé.');
+    if (r === 'nhanh') return fault('Bạn đổi tên nhiều lần quá. Vài phút nữa hãy thử lại.');
+    saved.name = live.name = name;
+    me.name(name);
+    live.named = true;
+    void come();
+  };
+  el('make-skip').onclick = () => {
+    if (!making || sending) return;
+    if (!live.named) me.name('');
+    void come();
+  };
+
+  // ---------- sổ khách ----------
+  live.leave = async (raw, wish, sign) => {
+    const slow = 'Bạn gửi nhiều lần quá. Vài phút nữa hãy thử lại.';
+    const lost = 'Chưa gửi được vì mất kết nối. Bạn thử lại sau ít phút nhé.';
+    if (tidyWish(wish) === null)
+      return 'Lời chúc chưa gửi được. Bạn viết tối đa 80 ký tự, không có số điện thoại, đường dẫn hay lời không hay.';
+    if (!live.named) {
+      const name = tidy(raw);
+      if (!name) return 'Bạn nhập tên từ 2 đến 20 ký tự nhé.';
+      const r = await book.join({ ...saved, name });
+      if (r !== 'ok')
+        return r === 'ten'
+          ? 'Tên này chưa dùng được, bạn chọn tên khác nhé.'
+          : r === 'nhanh'
+            ? slow
+            : lost;
+      saved.name = live.name = name;
+      save(saved);
+      me.name(name);
+      live.named = true;
+    }
+    const r = await book.wish(wish, sign);
+    if (r === 'ok') {
+      say(`Cảm ơn ${saved.name}! Lời của bạn đã lên bảng.`);
+      bip.cheer();
+      return '';
+    }
+    return r === 'chuc'
+      ? 'Lời chúc này chưa dùng được, bạn viết lại nhé.'
+      : r === 'nhanh'
+        ? slow
+        : lost;
+  };
+  let booked = false;
+  let around: Set<number> | null = null;
+  takeKey();
+  const onHost = (yes: boolean) => {
+    live.host = yes;
+    live.draw?.();
+  };
+  live.remove = (id, all) => book.remove(id, all);
+  live.exit = () => {
+    dropKey();
+    onHost(false);
+  };
+  const book = openBook((b, mine) => {
+    booked = true;
+    live.book = b;
+    live.mine = mine;
+    live.draw?.();
+    office?.guests.set(b, mine);
+    if (!b) return;
+    const here = b.list.filter((p) => p.on);
+    const fresh = here.find((p) => around && !around.has(p.id) && p.id !== mine);
+    around = new Set(here.map((p) => p.id));
+    if (fresh && inside) {
+      say(`${fresh.name} vừa vào nhà.`);
+      bip.cheer();
+    }
+  }, onHost);
 
   // ---------- bảng chi tiết ----------
   const panel = el<HTMLDialogElement>('panel');
@@ -319,7 +521,7 @@ async function boot() {
     panel.showModal();
     panel.scrollTop = 0;
     keys.clear();
-    clean = p.run(body, () => {}, pick);
+    clean = p.run(body, () => panel.close(), pick);
   }
   panel.addEventListener('close', () => {
     clean?.();
@@ -353,8 +555,19 @@ async function boot() {
     if (MOVE[e.code]) {
       e.preventDefault();
       keys.add(e.code);
+    } else if (e.code === 'Space') {
+      // đang chọn một nút bằng phím Tab thì phím cách vẫn bấm nút đó
+      if (document.activeElement?.closest('button, a')) return;
+      e.preventDefault();
+      if (!e.repeat) jump();
     } else if (e.key === 'Escape') overview();
-    else if (/^[1-5]$/.test(e.key)) visit(STATIONS[Number(e.key) - 1]!.id);
+    else if (/^[1-6]$/.test(e.key)) visit(STATIONS[Number(e.key) - 1]!.id);
+  });
+  el('jump').onclick = jump;
+  // bấm nút bằng chuột thì trả bàn phím về cho nhân vật
+  host.addEventListener('click', (e) => {
+    const b = document.activeElement;
+    if (e.detail && b instanceof HTMLButtonElement && !b.closest('dialog, form')) b.blur();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
@@ -425,8 +638,12 @@ async function boot() {
       if (link) {
         if (link.href.startsWith('http')) open(link.href, '_blank', 'noopener');
         else location.href = link.href;
-      } else if (at?.id !== hit.station) visit(hit.station);
-      else if (at.id === 'services') openPanel(at, hit.item);
+      } else if (at?.id !== hit.station) {
+        visit(hit.station);
+        // bấm thẳng vào nút trên bảng khách: tới nơi thì mở luôn khung ký tên
+        if (hit.station === 'guests' && hit.item === 0)
+          setTimeout(() => at?.id === 'guests' && !busy && !panel.open && openPanel(at), 1100);
+      } else if (at.id === 'services') openPanel(at, hit.item);
       else prompt.click();
       return;
     }
@@ -460,6 +677,7 @@ async function boot() {
   let speed = 0;
   let stuck = 0;
   let shift = 0;
+  let rise = 0;
   const turn = (a: number, b: number, k: number) =>
     a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 
@@ -503,6 +721,12 @@ async function boot() {
     else if (at && !path.length)
       me.root.rotation.y = turn(me.root.rotation.y, at.face, Math.min(1, dt * 7));
     me.walk(speed, dt);
+    if (rush || pos.y > 0) {
+      rush -= dt * 16;
+      pos.y = Math.max(0, pos.y + rush * dt);
+      if (!pos.y) rush = 0;
+    }
+    me.jump(THREE.MathUtils.smoothstep(pos.y, 0, 0.5));
 
     if (seat) {
       const s = seat;
@@ -539,7 +763,7 @@ async function boot() {
     for (const h of room.hot)
       if (h.item !== undefined) {
         const on = h.item === hover && h.station === at?.id;
-        const big = h.station === 'services' ? 1.05 : 1.14;
+        const big = h.station === 'contact' ? 1.14 : 1.05;
         h.mesh.scale.setScalar(THREE.MathUtils.damp(h.mesh.scale.x, on ? big : 1, 12, dt));
       }
   };
@@ -557,11 +781,31 @@ async function boot() {
       want.set(Math.sin(a) * far, 5.2, Math.cos(a) * far - 6);
       wantLook.set(0, 4.6, -7);
       pull = 1.5;
-      if (entering >= 0) {
-        entering += dt;
-        want.set(0, 2.5, -4.6);
-        wantLook.set(0, 2.5, -9);
-        pull = 2.6;
+      lamp.intensity += ((making ? 26 : 0) - lamp.intensity) * Math.min(1, dt * 4);
+      if (making) {
+        // nhân vật đứng giữa lối đi, sau lưng là ngôi nhà
+        // màn hình dọc: lùi ra cho cả người lẫn bảng tên nằm trên khung nhập
+        const room = 1 - (form.offsetHeight + 70) / host.clientHeight;
+        const d = sheet() ? 2.8 / Math.max(0.2, room) / (2 * HALF) : 4.9;
+        want.set(0, 1.75, GATE.z + d);
+        wantLook.set(0, 1.3, GATE.z);
+        pull = 3;
+        spin = Math.max(0, spin - dt * 1.7);
+        me.root.rotation.y = Math.sin(time * 0.7) * 0.22 + spin * spin * Math.PI * 2;
+        me.walk(0, dt);
+      } else if (coming) {
+        pos.z -= dt * 4.6;
+        pos.y = yard(pos.z);
+        me.root.rotation.y = turn(me.root.rotation.y, Math.PI, Math.min(1, dt * 9));
+        me.walk(4.6, dt);
+        front.open(THREE.MathUtils.smoothstep(-pos.z, 0.6, 4.4));
+        want.set(0, 2.5, pos.z + 5.6);
+        wantLook.set(0, 1.9, pos.z - 3);
+        pull = 4;
+        if (pos.z < GATE.door) {
+          coming();
+          coming = null;
+        }
       }
     } else {
       walk(dt);
@@ -597,6 +841,10 @@ async function boot() {
       }
     }
     // xem sát tường thì khách nhìn bằng mắt mình, không để nhân vật che nội dung
+    if (inside) {
+      me.showName(!at && !seat);
+      office!.guests.point(at?.id !== 'guests');
+    }
     if (inside) me.root.visible = !at || at.id === 'desk' || eye.distanceTo(want) > 3.5;
     const k = snap ? 1 : 1 - Math.exp(-dt * pull);
     // đứng gần thì bớt quầng sáng cho chữ và hình trong, rõ
@@ -605,8 +853,13 @@ async function boot() {
     eye.lerp(want, k);
     look.lerp(wantLook, k);
     // màn mở đầu: dời ngôi nhà sang phải để không nằm sau chữ
-    const side = !inside && entering < 0 && innerWidth > 900 ? -innerWidth * 0.15 : 0;
-    shift += (side - shift) * (k === 1 ? 1 : Math.min(1, dt * 3));
+    let side = 0;
+    // chừa chỗ cho khung tạo nhân vật: bên phải, hoặc phía dưới trên màn hình dọc
+    if (making && !sheet()) side = form.offsetWidth / 2;
+    else if (host.dataset.state === 'ready' && innerWidth > 900) side = -innerWidth * 0.15;
+    const kv = k === 1 ? 1 : Math.min(1, dt * 3);
+    shift += (side - shift) * kv;
+    rise += ((making && sheet() ? form.offsetHeight / 2 - 35 : 0) - rise) * kv;
     if (pose) {
       eye.set(...pose[0]);
       look.set(...pose[1]);
@@ -618,7 +871,7 @@ async function boot() {
       }
     }
     const { clientWidth: w, clientHeight: h } = host;
-    camera.setViewOffset(w, h, shift, 0, w, h);
+    camera.setViewOffset(w, h, shift, rise, w, h);
     camera.position.copy(eye);
     camera.lookAt(look);
     const mx = inside ? HOME_X : 0;
@@ -664,22 +917,31 @@ async function boot() {
     frames = 0;
     floorAt = now;
   };
-  // trang chủ dẫn tới /nha#phong (toàn cảnh) hoặc /nha#services, #contact... (một góc)
+  // trang chủ dẫn tới /nha#phong (tạo nhân vật rồi vào) hoặc /nha#services, #contact... (thẳng một góc)
   const goal = location.hash.slice(1);
-  const direct = goal === 'phong' || STATIONS.some((s) => s.id === goal);
+  const direct = STATIONS.some((s) => s.id === goal);
   await renderer.compileAsync(scene, camera).catch(() => {});
   step(0.016);
   draw(true);
-  if (!direct) {
+  if (!direct && goal !== 'phong') {
     host.dataset.state = 'ready';
     el('start').focus({ preventScroll: true });
   }
   renderer.setAnimationLoop(frame);
   if (direct) {
-    await enter(true);
+    if (saved.name) {
+      live.named = true;
+      live.name = saved.name;
+      me.name(saved.name);
+      void book.join(saved);
+    }
+    await enter();
     // ảnh tĩnh của trang chủ tan dần, để lộ căn phòng thật
     document.documentElement.classList.remove('direct');
-    if (goal !== 'phong') setTimeout(() => visit(goal as Station['id']), still ? 0 : 700);
+    setTimeout(() => visit(goal as Station['id']), still ? 0 : 700);
+  } else if (goal === 'phong') {
+    await make();
+    document.documentElement.classList.remove('guest');
   }
 
   if (import.meta.env.DEV)
@@ -687,6 +949,11 @@ async function boot() {
       __nha: {
         visit,
         overview,
+        /** Vào thẳng phòng, bỏ qua bước tạo nhân vật. */
+        enter,
+        /** Đặt nội dung bảng khách khi ghi ảnh. */
+        guests: (b: Parameters<NonNullable<typeof office>['guests']['set']>[0]) =>
+          office!.guests.set(b),
         scene,
         swipe,
         /** Đặt máy quay theo toạ độ trong phòng rồi chụp; `hide` giấu vật theo tên. */

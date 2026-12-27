@@ -15,7 +15,7 @@ export function buildFront(low: boolean, still: boolean) {
   group.add(ground(low));
   const wet = low ? null : mirror(group, 240, 240);
   skyline(group, rand);
-  buildHouse(group, ticks, low, still);
+  const { doors, hall } = buildHouse(group, ticks, low, still);
   for (const x of [-16, 16]) {
     b.add(new THREE.CylinderGeometry(0.06, 0.1, 4.2, 8), 0x39427a, x, 2.1, 11.6);
     b.add(new THREE.SphereGeometry(0.24, 14, 10), 0x9ecbff, x, 4.35, 11.6, {}, 2.6);
@@ -49,6 +49,11 @@ export function buildFront(low: boolean, still: boolean) {
     tick: (t: number, dt: number) => ticks.forEach((f) => f(t, dt)),
     setReflect: (on: boolean) => void (wet && (wet.visible = on)),
     wet,
+    /** Mở cửa: 0 là đóng, 1 là mở hẳn. */
+    open: (k: number) => {
+      hall.visible = k > 0.01;
+      doors.forEach((d, i) => (d.rotation.y = (i ? 1.75 : -1.75) * k));
+    },
   };
 }
 
@@ -93,10 +98,36 @@ function buildHouse(group: THREE.Group, ticks: Tick[], low: boolean, still: bool
   // cửa gỗ hai cánh
   b.box(4, 4.2, 0.3, 0x2a2430, 0, 2.3, F + 0.1);
   for (const s of [-1, 1]) {
-    b.soft(1.6, 3.8, 0.16, 0.04, 0x8a5638, s * 0.84, 2.2, F + 0.3);
-    b.box(0.07, 1.5, 0.09, 0xf0c27a, s * 0.22, 2.2, F + 0.44, {}, 1.5);
     b.box(0.08, 4, 0.08, WARM, s * 1.86, 2.3, F + 0.3, {}, 2.6);
   }
+  // hai cánh cửa xoay quanh bản lề ngoài, sau lưng là ánh sáng trong phòng
+  const doors = [-1, 1].map((s) => {
+    const d = new THREE.Group();
+    d.position.set(X + s * 1.64, 0, Z + F + 0.3);
+    const leaf = new Baker();
+    leaf.soft(1.6, 3.8, 0.16, 0.04, 0x8a5638, -s * 0.8, 2.2, 0);
+    leaf.box(0.07, 1.5, 0.09, 0xf0c27a, -s * 1.42, 2.2, 0.14, {}, 1.5);
+    leaf.build(d);
+    group.add(d);
+    return d;
+  });
+  const hall = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.3, 3.84),
+    new THREE.MeshBasicMaterial({
+      map: canvasTexture(330, 384, (g, w, h) => {
+        const bg = g.createRadialGradient(w / 2, h * 0.55, 10, w / 2, h * 0.55, h * 0.62);
+        bg.addColorStop(0, '#dff8ff');
+        bg.addColorStop(0.4, '#4fb4ff');
+        bg.addColorStop(1, '#1a2c92');
+        g.fillStyle = bg;
+        g.fillRect(0, 0, w, h);
+      }),
+    }),
+  );
+  hall.material.color.setScalar(1.3);
+  hall.visible = false;
+  hall.position.set(X, 2.2, Z + F + 0.262);
+  group.add(hall);
   for (let i = 0; i < 2; i++) b.box(5.4 + i, 0.14, 0.8, 0x6b6880, 0, 0.22 - i * 0.1, 8.5 + i * 0.7);
   // ban công kính
   b.box(6, 0.08, 0.08, 0xf0c27a, -7.4, 5.9, 5.4, {}, 0.9);
@@ -182,6 +213,7 @@ function buildHouse(group: THREE.Group, ticks: Tick[], low: boolean, still: bool
   const lamp = new THREE.PointLight(WARM, 90, 24, 1.6);
   lamp.position.set(X, 5.4, -1.5);
   group.add(lamp, pool(WARM, 8, X, -3, 0.6), pool(0x3fc4ff, 5.5, X - 7.3, 3.2, 0.4));
+  return { doors, hall };
 }
 
 /** Kính nhìn vào phòng khách sáng đèn. */

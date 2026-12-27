@@ -52,21 +52,26 @@ export function picture(w: number, h: number, src: string | undefined, label: st
 /**
  * Cảnh 3D đi qua bộ lọc màu điện ảnh (ACES) nên ảnh chụp bị bạc.
  * Chất liệu này tính ngược bộ lọc đó để ảnh hiện đúng màu gốc.
+ * `holo`: mặt chiếu trong suốt theo ảnh, có vệt sáng quét qua (đổi `t`) và độ sáng `k`.
  */
-export function trueColor(map: THREE.Texture) {
+export function trueColor(map: THREE.Texture, holo = false) {
   return new THREE.ShaderMaterial({
-    uniforms: { map: { value: map } },
+    uniforms: { map: { value: map }, t: { value: 0 }, k: { value: 1 } },
+    transparent: holo,
+    depthWrite: !holo,
     vertexShader: `varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform sampler2D map; varying vec2 u;
+    fragmentShader: `uniform sampler2D map; uniform float t; uniform float k; varying vec2 u;
       const mat3 A=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777);
       const mat3 B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
       void main(){
         // nén vùng sáng để nền trắng không bị lóa
-        vec3 c=texture2D(map,u).rgb; c=c*.92/(1.+.24*c*c);
+        vec4 m=texture2D(map,u); vec3 c=m.rgb;
+        ${holo ? 'float b=fract(t)*1.5-.25; c+=vec3(.1,.34,.42)*smoothstep(.12,0.,abs(u.y+u.x*.12-1.12+b))*.55; c*=k;' : ''}
+        c=c*.92/(1.+.24*c*c);
         vec3 y=clamp(inverse(B)*c,0.,.93);
         vec3 p=1.-y*.983729, q=.0245786-y*.432951, r=.000090537+y*.238081;
         vec3 v=(-q+sqrt(max(q*q+4.*p*r,0.)))/(2.*p);
-        gl_FragColor=vec4(max(inverse(A)*v,0.)*.6/1.15,1.);
+        gl_FragColor=vec4(max(inverse(A)*v,0.)*.6/1.15,${holo ? 'm.a' : '1.'});
       }`,
   });
 }

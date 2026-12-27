@@ -44,6 +44,23 @@ const RULES: [string[], Reply][] = [
     ['ky nang', 'cong nghe', 'ngon ngu', 'stack', 'ke sach', 'thanh tuu', 'thanh tich'],
     { text: 'Kỹ năng và thành tựu của Tuấn nằm trên kệ đồ công nghệ.', go: 'skills' },
   ],
+  [
+    [
+      'khach',
+      'bang khach',
+      'khach ghe',
+      'ai dang o day',
+      'so khach',
+      'loi chuc',
+      'chuc',
+      'ky ten',
+      'chu ky',
+    ],
+    {
+      text: 'Bảng khách ở bên trái phòng. Bạn bấm Để lại lời chúc để viết và ký tên.',
+      go: 'guests',
+    },
+  ],
   [['toan canh', 'ca phong'], { text: 'Toàn cảnh căn phòng đây.', go: 'all' }],
   [['ra ngoai', 'mat tien', 'thoat'], { text: 'Mình ra ngoài ngắm nhà nhé.', go: 'front' }],
   [

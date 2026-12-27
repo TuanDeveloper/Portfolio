@@ -1,6 +1,7 @@
 /** Nhân vật của khách, người đi bộ và robot dẫn đường. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { canvasTexture, font } from './kit';
 
 export interface Look {
   top: number;
@@ -8,6 +9,8 @@ export interface Look {
   hair: number;
   skin: number;
   bag?: number;
+  /** Kiểu tóc theo thứ tự LOOKS.style trong guest.ts. */
+  style?: number;
 }
 export class Avatar {
   readonly root = new THREE.Group();
@@ -17,6 +20,10 @@ export class Avatar {
   private bag = new THREE.Group();
   private phase = 0;
   private pace = 0;
+  private skins: Record<'top' | 'pants' | 'hair' | 'skin' | 'bag', THREE.MeshStandardMaterial>;
+  /** Phần tóc riêng của từng kiểu. */
+  private hairs: THREE.Group[] = [];
+  private tag?: THREE.Sprite;
 
   constructor(look: Look, shadow = true) {
     const mat = (c: number, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
@@ -25,6 +32,8 @@ export class Avatar {
     const pants = mat(look.pants);
     const hair = mat(look.hair, 0.5);
     const shoe = mat(0xf4f6fa, 0.5);
+    const bag = mat(look.bag ?? 0xff5a2e);
+    this.skins = { top, pants, hair, skin, bag };
     const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
       const o = new THREE.Mesh(g, m);
       o.position.set(x, y, z);
@@ -47,6 +56,29 @@ export class Avatar {
     const hood = put(new THREE.TorusGeometry(0.2, 0.075, 10, 22), top, 0, 1.25, -0.03);
     hood.rotation.x = Math.PI / 2 + 0.25;
     this.body.add(torso, head, cap, hood);
+    this.hairs = [0, 1, 2, 3].map(() => new THREE.Group());
+    this.body.add(...this.hairs);
+    const [, long, bun, hat] = this.hairs;
+    const mane = put(new THREE.CapsuleGeometry(0.25, 0.3, 6, 18), hair, 0, 1.33, -0.15);
+    mane.scale.set(1.12, 1, 0.62);
+    long!.add(mane);
+    for (const s of [-1, 1]) {
+      const lock = put(new THREE.CapsuleGeometry(0.075, 0.3, 4, 10), hair, s * 0.285, 1.42, 0.04);
+      lock.rotation.z = s * 0.08;
+      long!.add(lock);
+    }
+    bun!.add(put(new THREE.SphereGeometry(0.15, 18, 14), hair, 0, 1.97, -0.14));
+    const dome = put(
+      new THREE.SphereGeometry(0.352, 28, 14, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      top,
+      0,
+      1.62,
+      -0.01,
+    );
+    dome.rotation.x = -0.16;
+    const brim = put(new THREE.CylinderGeometry(0.26, 0.26, 0.035, 26), top, 0, 1.68, 0.27);
+    brim.rotation.x = 0.1;
+    hat!.add(dome, brim);
     const eye = new THREE.MeshBasicMaterial({ color: 0x14161f });
     for (const s of [-1, 1]) {
       const e = put(new THREE.SphereGeometry(0.036, 10, 10), eye, s * 0.115, 1.53, 0.305);
@@ -69,9 +101,7 @@ export class Avatar {
     }
     if (look.bag) {
       this.body.add(this.bag);
-      this.bag.add(
-        put(new RoundedBoxGeometry(0.4, 0.46, 0.2, 3, 0.07), mat(look.bag), 0, 0.98, -0.29),
-      );
+      this.bag.add(put(new RoundedBoxGeometry(0.4, 0.46, 0.2, 3, 0.07), bag, 0, 0.98, -0.29));
       const strip = put(
         new THREE.BoxGeometry(0.24, 0.045, 0.02),
         new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7cc1fe).multiplyScalar(2.2) }),
@@ -82,6 +112,57 @@ export class Avatar {
       strip.castShadow = false;
       this.bag.add(strip);
     }
+    this.dress(look);
+  }
+  /** Đổi màu áo, tóc, da và kiểu tóc. */
+  dress(look: Look) {
+    for (const k of ['top', 'pants', 'hair', 'skin', 'bag'] as const)
+      if (look[k] !== undefined) this.skins[k].color.set(look[k]);
+    this.hairs.forEach((h, i) => (h.visible = i === (look.style ?? 0)));
+  }
+  /** Bảng tên trên đầu; để trống thì bỏ. */
+  name(text: string) {
+    if (this.tag) {
+      this.root.remove(this.tag);
+      this.tag.material.map!.dispose();
+      this.tag.material.dispose();
+      this.tag = undefined;
+    }
+    if (!text) return;
+    const pen = document.createElement('canvas').getContext('2d')!;
+    pen.font = font(76);
+    const w = Math.ceil(pen.measureText(text).width) + 76;
+    const map = canvasTexture(w, 124, (g) => {
+      g.fillStyle = '#0d1440';
+      g.strokeStyle = '#4fe0ff';
+      g.lineWidth = 6;
+      g.beginPath();
+      g.roundRect(4, 4, w - 8, 116, 56);
+      g.fill();
+      g.stroke();
+      g.font = font(76);
+      g.textAlign = 'center';
+      g.fillStyle = '#fff';
+      g.fillText(text, w / 2, 87);
+    });
+    const m = new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false });
+    m.color.setScalar(0.8);
+    this.tag = new THREE.Sprite(m);
+    this.tag.scale.set((0.38 * w) / 124, 0.38, 1);
+    this.tag.position.y = 2.42;
+    this.tag.renderOrder = 5;
+    this.root.add(this.tag);
+  }
+  /** Giơ tay khi đang trên không, `k` từ 0 đến 1; gọi sau walk. */
+  jump(k: number) {
+    this.arms.forEach((a, i) => {
+      a.rotation.z = (i ? 1 : -1) * (0.16 + 1.9 * k);
+      a.rotation.x *= 1 - k;
+    });
+    this.legs.forEach((l, i) => (l.rotation.x += ((i ? -0.35 : 0.5) - l.rotation.x) * k));
+  }
+  showName(on: boolean) {
+    if (this.tag) this.tag.visible = on;
   }
   /** Ngồi xuống: `k` từ 0 (đứng) đến 1 (ngồi hẳn), `y` là độ cao so với lúc đứng. */
   sit(k = 1, y = -0.12) {

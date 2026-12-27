@@ -7,6 +7,7 @@ import { dashboard, FIXED_COLORS, phone, toDataUri } from '@/data/mocks';
 import { JOBS } from '@/data/work';
 import { buildDesk } from './desk';
 import { buildShelf, SHELF_W } from './gadgets';
+import { buildBoard } from './board';
 import { brand, GLYPHS, icon } from './icons';
 import { Baker, box, canvasTexture, font, mirror, pool, round } from './kit';
 import type { Area, Solid } from './kit';
@@ -38,6 +39,7 @@ const HW = 11.2;
 export const SPOT = {
   bed: -7.85,
   gallery: { x: -7.8, y: 4.95 },
+  guests: { x: -8, y: 1.98, z: -2.3, ry: 0.52 },
   phone: { x: -4.7, y: 1.74, z: -7 },
   shelf: { x: 5.65, y: 3.1 },
   badges: { x: 9.55, y: 4.15 },
@@ -343,6 +345,21 @@ export function buildOffice(low: boolean, still: boolean) {
   hang(3, G.x + 0.45, G.y - 0.76, 0.95, 1.27, CYAN);
   hang(4, G.x + 1.68, G.y - 0.76, 0.95, 1.27, CYAN);
 
+  // ---------- bảng điện tử ghi khách ghé nhà, đứng trước cửa sổ trái ----------
+  const N = SPOT.guests;
+  const visitors = new THREE.Group();
+  visitors.name = 'guests';
+  visitors.position.set(N.x, N.y, N.z);
+  visitors.rotation.y = N.ry;
+  visitors.scale.setScalar(0.82);
+  group.add(visitors);
+  const guests = buildBoard(visitors, -N.y / 0.82, still);
+  hot.push({ mesh: guests.button, station: 'guests', item: 0 });
+  hot.push({ mesh: guests.mesh, station: 'guests' });
+  ticks.push(guests.tick);
+  group.add(pool(CYAN, 2.3, N.x, N.z, 0.4));
+  solids.push(box(HOME_X + N.x, N.z, 2.6, 1.6, N.ry, 'guests'));
+
   // ---------- trụ liên hệ cạnh giường ----------
   const P = SPOT.phone;
   const tel = new THREE.Group();
@@ -537,18 +554,7 @@ export function buildOffice(low: boolean, still: boolean) {
   b.at(0, 0, 0);
   solid(HW - 1.05, T.z, 1.8, 4.4);
 
-  // ---------- góc cửa sổ: ghế nổi, lõi năng lượng ----------
-  b.soft(1.4, 0.4, 4.6, 0.16, SHELL, -HW + 0.8, 0.52, -1.7);
-  b.box(1, 0.05, 4.1, CYAN, -HW + 0.8, 0.1, -1.7, {}, 1.2);
-  b.box(0.02, 0.04, 4, CYAN, -HW + 1.505, 0.52, -1.7, {}, 1.2);
-  b.soft(1.3, 0.24, 4.4, 0.1, 0x3558d8, -HW + 0.8, 0.8, -1.7);
-  for (const [z, c] of [
-    [-3.5, ORANGE],
-    [-2.85, SHELL],
-    [0.05, ORANGE],
-  ] as const)
-    b.soft(0.26, 0.68, 0.68, 0.11, c, -HW + 0.42, 1.24, z, { rz: -0.22 });
-  solid(-HW + 0.8, -1.7, 1.6, 4.7);
+  // ---------- lõi năng lượng ----------
   core(group, b, -HW + 1.05, 1.75, ticks, still);
   solids.push(round(HOME_X - HW + 1.05, 1.75, 0.65));
 
@@ -577,6 +583,7 @@ export function buildOffice(low: boolean, still: boolean) {
     bounds: { x0: HOME_X - HW + 0.4, x1: HOME_X + HW - 0.4, z0: Z0, z1: FRONT - 0.3 },
     tick: (t: number, dt: number) => ticks.forEach((f) => f(t, dt)),
     desk,
+    guests,
     hot,
     setReflect: (on: boolean) => void (wet.visible = on),
     wet,
