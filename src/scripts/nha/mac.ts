@@ -316,7 +316,7 @@ export const mac: Activity = (el, finish) => {
   }
   const wins = new Map<string, Win>();
   let top = 1;
-  const narrow = () => deskEl.clientWidth < 700;
+  const narrow = () => deskEl.clientWidth < 700 || innerHeight <= 480;
   const dockBtn = (id: string) => $(`[data-app="${id}"]`);
   const front = (id?: string) => {
     const w = id ? wins.get(id) : undefined;

@@ -159,6 +159,8 @@ async function boot() {
   const seen = new Set<string>();
   const pos = me.root.position;
   const tallScreen = () => camera.aspect < 0.8;
+  /** Điện thoại xoay ngang: chiều cao rất ít, thanh nút chiếm nhiều. */
+  const shortScreen = () => host.clientHeight <= 480 && !tallScreen();
   const station = (id: string) => STATIONS.find((s) => s.id === id)!;
 
   // ---------- Bíp nói chuyện ----------
@@ -413,6 +415,8 @@ async function boot() {
     nameBox.toggleAttribute('aria-invalid', !!text);
     if (text) nameBox.focus();
   };
+  // iPhone đôi khi để trang lệch lên sau khi bàn phím đóng
+  if (touch) addEventListener('focusout', () => setTimeout(() => scrollTo(0, 0), 60));
   nameBox.oninput = () => {
     if (error.textContent) fault('');
     me.name(nameBox.value.trim().slice(0, 20));
@@ -922,19 +926,22 @@ async function boot() {
       } else if (at) {
         const s = tallScreen() ? (at.parts[part] ?? at.shot) : at.shot;
         // lùi đủ xa để thấy trọn khung, chừa chỗ cho thanh nút phía dưới
-        const d = Math.max(s.wide / (2 * HALF * camera.aspect), s.tall / (2 * HALF)) * 1.03;
+        const d =
+          Math.max(s.wide / (2 * HALF * camera.aspect), s.tall / (2 * HALF)) *
+          (shortScreen() ? 1.3 : 1.03);
         wantLook.set(...s.at);
         want
           .set(...s.from)
           .normalize()
           .multiplyScalar(d)
           .add(wantLook);
-        const drop = d * HALF * (tallScreen() ? 0.16 : 0.07);
+        const drop = d * HALF * (tallScreen() ? 0.16 : shortScreen() ? 0 : 0.07);
         want.y -= drop;
         wantLook.y -= drop;
       } else {
         yaw = Math.min(0.32, Math.max(-0.32, yaw));
-        const d = Math.min(21.5, Math.max(15, 10.2 / (HALF * camera.aspect))) * zoom;
+        // màn hình dọc: đứng gần hơn để căn phòng lấp đầy, không hở khoảng tối trên trần
+        const d = Math.min(18, Math.max(15, 10.2 / (HALF * camera.aspect))) * zoom;
         const x = HOME_X + (pos.x - HOME_X) * (tallScreen() ? 0.8 : 0.25 + (1 - zoom));
         wantLook.set(x, 2.95, -4);
         want.set(x + Math.sin(yaw) * d, 5.5, -4 + Math.cos(yaw) * d);
@@ -964,7 +971,13 @@ async function boot() {
     else if (host.dataset.state === 'ready' && innerWidth > 900) side = -innerWidth * 0.15;
     const kv = k === 1 ? 1 : Math.min(1, dt * 3);
     shift += (side - shift) * kv;
-    rise += ((making && sheet() ? form.offsetHeight / 2 - 35 : 0) - rise) * kv;
+    // điện thoại: nâng cảnh lên khỏi thanh nút phía dưới
+    let lift = 0;
+    if (host.dataset.state === 'ready') lift = tallScreen() ? 0.13 : 0;
+    else if (inside && !at && (!seat || seat.rest))
+      lift = tallScreen() ? 0.06 : shortScreen() ? 0.1 : 0;
+    const up = making && sheet() ? form.offsetHeight / 2 - 35 : lift * host.clientHeight;
+    rise += (up - rise) * kv;
     if (pose) {
       eye.set(...pose[0]);
       look.set(...pose[1]);

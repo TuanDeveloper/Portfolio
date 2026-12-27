@@ -592,7 +592,7 @@
     white-space: nowrap;
   }
 }
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 480px) {
   .mac {
     padding: 0;
     padding-top: env(safe-area-inset-top);
@@ -658,5 +658,31 @@
   .m-win {
     animation: none;
     transition: none;
+  }
+}
+
+/* điện thoại xoay ngang: dành chiều cao cho cửa sổ */
+@media (max-height: 480px) and (min-aspect-ratio: 1/1) {
+  .mac {
+    padding-right: env(safe-area-inset-right);
+    padding-left: env(safe-area-inset-left);
+  }
+  .m-bar {
+    height: 2.75rem;
+  }
+  .m-win > header,
+  .m-lights button {
+    height: 2.5rem;
+  }
+  .m-dock {
+    width: fit-content;
+    gap: 0.6rem;
+    margin-top: 0.2rem;
+    margin-bottom: max(0.3rem, env(safe-area-inset-bottom));
+    padding: 0.25rem 0.5rem 0.4rem;
+  }
+  .m-dock i {
+    width: 2.5rem;
+    height: 2.5rem;
   }
 }

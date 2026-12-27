@@ -45,7 +45,7 @@ const other = lang === 'vi' ? 'en' : 'vi';
     <a href={href(lang, '/')} aria-label={T.home} class="py-3">
       <span class="flex items-center gap-3">
         <Mark />
-        <span class="hidden font-extrabold sm:inline">Tuấn Trần</span>
+        <span class="hidden font-extrabold whitespace-nowrap min-[350px]:inline">Tuấn Trần</span>
       </span>
     </a>
     <nav
@@ -75,7 +75,10 @@ const other = lang === 'vi' ? 'en' : 'vi';
       <a href="/nha#phong" class="go hidden !min-h-11 !px-4 !py-2 text-sm md:inline-flex">
         {T.house}
       </a>
-      <a href={href(lang, '/#lien-he')} class="block-btn !min-h-11 !px-4 !py-2 text-sm">
+      <a
+        href={href(lang, '/#lien-he')}
+        class="block-btn !min-h-11 !px-4 !py-2 text-sm whitespace-nowrap"
+      >
         <Icon name="Phone" size={17} />
         {T.nav.at(-1)![1]}
       </a>
@@ -83,7 +86,7 @@ const other = lang === 'vi' ? 'en' : 'vi';
         href={switchPath(Astro.url)}
         hreflang={other}
         lang={other}
-        class="px-3 py-3 text-sm font-bold whitespace-nowrap"
+        class="hidden px-3 py-3 text-sm font-bold whitespace-nowrap sm:block"
       >
         {T.other}
       </a>
@@ -123,6 +126,14 @@ const other = lang === 'vi' ? 'en' : 'vi';
           {t}
         </a>
       ))}
+      <a
+        href={switchPath(Astro.url)}
+        hreflang={other}
+        lang={other}
+        class="border-t border-line py-3 text-lg font-bold sm:hidden"
+      >
+        {T.other}
+      </a>
     </div>
   </nav>
 </header>
