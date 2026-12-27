@@ -31,6 +31,9 @@ export const STORY: { title: string; text: string }[] = [
   },
 ];
 
+/** Công cụ lên lịch và đăng bài của Tuấn: nút ở đầu trang, trên menu và trong máy tính ở phòng. */
+export const SOCIAL = { name: 'TT Social', url: 'https://social.tuanmentor.com' };
+
 export const ABOUT = [
   'Tôi là lập trình viên và cũng là giảng viên.',
   'Tôi phát triển sản phẩm AI, app di động và hệ thống web, từ ý tưởng đến khi có người dùng. Song song với đó, tôi dạy và dẫn dắt thế hệ lập trình viên mới.',

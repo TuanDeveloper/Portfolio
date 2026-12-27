@@ -43,7 +43,7 @@ export const live: {
   exit?: () => void;
 } = { book: null, mine: null, name: '', named: false };
 
-const guests: Activity = (el, done) => {
+const guests: Activity = (el) => {
   const old = live.book?.list.find((p) => p.id === live.mine);
   el.innerHTML = `<form class="wish">
       ${live.named ? `<p class="lead">Bạn đang ghi với tên <b></b>. <button type="button" class="rename">Đổi tên hoặc nhân vật</button></p>` : '<label for="wish-name">Tên của bạn</label><input id="wish-name" type="text" maxlength="20" autocomplete="off" placeholder="Ví dụ: Minh Anh" />'}
@@ -125,7 +125,7 @@ const guests: Activity = (el, done) => {
     );
     go.disabled = false;
     if (wrong) fault(wrong);
-    else done('');
+    else el.closest('dialog')!.close();
   };
 
   // chủ nhà: bấm lần đầu để hỏi lại, bấm lần nữa mới xóa

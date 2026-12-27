@@ -1,6 +1,7 @@
 ---
 /** Đầu trang: căn phòng của Tuấn. Bấm "Vào nhà" thì ảnh này chuyển thành căn phòng 3D thật ở /nha. */
 import Icon from './Icon.astro';
+import { SOCIAL } from '@/data/home';
 import { langOf, pick } from '@/i18n';
 const lang = langOf(Astro.url);
 const T = pick(lang, {
@@ -8,6 +9,7 @@ const T = pick(lang, {
     lead: 'Thiết kế website, ứng dụng di động, giải pháp AI và tư vấn công nghệ.',
     enter: 'Vào nhà của Tuấn',
     ask: 'Nhận tư vấn',
+    social: 'Viết một lần, lên lịch và đăng lên mọi kênh (mở trang mới)',
     alt: 'Phòng làm việc của Tuấn: bàn máy tính trước cửa sổ thành phố đêm, màn hình dịch vụ, giường và kệ đồ công nghệ',
     spots: 'Các góc trong phòng',
     at: { me: 'Giới thiệu', call: 'Liên hệ', work: 'Dự án', tech: 'Công nghệ', svc: 'Dịch vụ' },
@@ -16,6 +18,7 @@ const T = pick(lang, {
     lead: 'Websites, mobile apps, AI solutions and technology consulting.',
     enter: 'Enter my house',
     ask: 'Get advice',
+    social: 'Write once, schedule and post to every channel (opens a new tab)',
     alt: 'Tuấn’s studio: a desk in front of a night skyline, a services screen, a bed and a tech shelf',
     spots: 'Places in the room',
     at: { me: 'About', call: 'Contact', work: 'Projects', tech: 'Technology', svc: 'Services' },
@@ -87,6 +90,10 @@ const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
       <a href="/nha#phong" class="go" data-enter>
         <Icon name="DoorOpen" size={20} />
         {T.enter}
+      </a>
+      <a href={SOCIAL.url} target="_blank" rel="noopener" class="go" title={T.social}>
+        <Icon name="Send" size={20} />
+        {SOCIAL.name}
       </a>
     </div>
   </div>

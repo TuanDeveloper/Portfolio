@@ -521,7 +521,7 @@ async function boot() {
     panel.showModal();
     panel.scrollTop = 0;
     keys.clear();
-    clean = p.run(body, () => panel.close(), pick);
+    clean = p.run(body, () => {}, pick);
   }
   panel.addEventListener('close', () => {
     clean?.();

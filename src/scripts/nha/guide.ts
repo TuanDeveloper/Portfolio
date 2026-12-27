@@ -18,6 +18,13 @@ const plain = (s: string) =>
 /** Xếp từ cụ thể đến chung: câu khớp trước thì thắng. */
 const RULES: [string[], Reply][] = [
   [
+    ['tt social', 'social', 'dang bai', 'len lich', 'mang xa hoi'],
+    {
+      text: 'TT Social giúp viết một lần, lên lịch và đăng lên mọi kênh. Bạn bấm biểu tượng TT Social trong máy tính của Tuấn.',
+      go: 'desk',
+    },
+  ],
+  [
     [
       'dich vu',
       'nhan lam',

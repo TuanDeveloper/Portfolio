@@ -6,11 +6,12 @@ import {
   LogOut,
   Mail,
   Search,
+  Send,
   Settings,
   SquareTerminal,
   StickyNote,
 } from 'lucide';
-import { ABOUT, PHOTOS, SERVICES, SKILLS, STORY } from '@/data/home';
+import { ABOUT, PHOTOS, SERVICES, SKILLS, SOCIAL, STORY } from '@/data/home';
 import { dashboard, FIXED_COLORS, phone, toDataUri } from '@/data/mocks';
 import { PROJECTS } from '@/data/projects';
 import { icon } from './icons';
@@ -29,6 +30,8 @@ interface App {
   tint: string;
   w: number;
   h: number;
+  /** Có thì mở trang này ở thẻ mới thay vì mở cửa sổ. */
+  url?: string;
   run: (body: HTMLElement, arg?: string) => Clean;
 }
 
@@ -260,6 +263,16 @@ export const mac: Activity = (el, finish) => {
       },
     },
     {
+      id: 'social',
+      name: SOCIAL.name,
+      glyph: Send,
+      tint: '#ff8a4c,#ff4f2e',
+      w: 0,
+      h: 0,
+      url: SOCIAL.url,
+      run: noop,
+    },
+    {
       id: 'settings',
       name: 'Cài đặt',
       glyph: Settings,
@@ -340,6 +353,7 @@ export const mac: Activity = (el, finish) => {
   };
   function open(id: string, arg?: string) {
     const app = APPS.find((a) => a.id === id)!;
+    if (app.url) return void window.open(app.url, '_blank', 'noopener');
     let w = wins.get(id);
     if (w) {
       w.box.classList.remove('min');

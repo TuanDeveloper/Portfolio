@@ -778,3 +778,14 @@ main {
     border-radius: 1.4rem;
   }
 }
+
+/* điện thoại: TT Social đứng cạnh nút tư vấn, nút vào nhà xuống hàng dưới */
+@media (max-width: 30rem) {
+  .hero-text .block-btn,
+  .hero-text .go {
+    padding-inline: 1.05rem;
+  }
+  .hero-text [data-enter] {
+    order: 1;
+  }
+}
