@@ -818,6 +818,46 @@ header.hud .brand:hover {
   white-space: nowrap;
   cursor: pointer;
 }
+/* mời ngồi khi đứng gần ghế */
+#sit {
+  position: absolute;
+  bottom: calc(var(--pad) + 4.6rem);
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  min-height: 2.9rem;
+  align-items: center;
+  gap: 0.6rem;
+  translate: -50% 0;
+  border: 1px solid #4fe0ff;
+  border-radius: 0.9rem;
+  background: #131d56;
+  padding: 0 1.1rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#sit:hover {
+  background: #202a5c;
+}
+#sit[hidden] {
+  display: none;
+}
+#sit kbd {
+  display: grid;
+  width: 1.7rem;
+  height: 1.7rem;
+  place-items: center;
+  border-radius: 0.45rem;
+  background: #ff6a2e;
+  color: #1a0703;
+  font: inherit;
+}
+@media (pointer: coarse) {
+  #sit kbd {
+    display: none;
+  }
+}
 #prompt:hover {
   background: #fff;
 }
@@ -851,7 +891,8 @@ header.hud .brand:hover {
     left: auto;
     width: min(26rem, calc(100vw - 2rem));
   }
-  #prompt {
+  #prompt,
+  #sit {
     bottom: calc(var(--pad) + 8.5rem);
   }
 }

@@ -97,6 +97,18 @@ await b.until((m) => m.t === 'luu');
 await a.until((m) => m.t === 'so' && m.list[0]?.wish === 'Chúc nhà mới vui vẻ' && m.list[0].sign);
 a.say({ t: 'chuc', wish: 'chưa ghi tên', sign: '' });
 assert.equal((await a.until((m) => m.t === 'loi')).why, 'sai');
+// đi lại trong phòng: người khác thấy, người ra thì biến mất, vị trí sai thì bị từ chối
+b.say({ t: 'di', look: [1, 2, 3, 0], p: [1, 0, 2, 0, 0] });
+const seenB = await a.until((m) => m.t === 'toi' && m.name === 'Bảo An');
+b.say({ t: 'di', look: [1, 2, 3, 0], p: [2, 0, 2, 0, 1] });
+await a.until((m) => m.t === 'di' && m.c === seenB.c && m.p[0] === 2 && m.p[4] === 1);
+const late = await open();
+assert.equal((await late.until((m) => m.t === 'phong')).list.find((p) => p.c === seenB.c).p[0], 2);
+late.ws.close();
+b.say({ t: 'di', look: [1, 2, 3, 0], p: [999, 0, 2, 0, 0] });
+assert.equal((await b.until((m) => m.t === 'loi' && m.of === 'di')).why, 'sai');
+b.say({ t: 'di', p: null });
+await a.until((m) => m.t === 'roi' && m.c === seenB.c);
 b.ws.send('ping');
 await b.until((m) => m === 'pong');
 b.ws.close();

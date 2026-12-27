@@ -8,12 +8,16 @@ import { Avatar, Robot } from './actors';
 import { buildFront, FOG } from './front';
 import { tidy, tidyWish } from '../../../khach/src/ten.js';
 import { dropKey, load, openBook, randomPick, save, takeKey, toLook } from './guest';
+import type { Place } from './guest';
 import { answer } from './guide';
 import { drawWet, loadFont } from './kit';
 import { buildOffice, HOME_X, LINKS } from './office';
 import { live, PANELS } from './panels';
 import { collide, findPath } from './path';
 import type { Pt } from './path';
+import { buildPeers } from './peers';
+import { DESK, SPOTS } from './seats';
+import type { Spot } from './seats';
 import { STATIONS } from './stations';
 import type { Station } from './stations';
 
@@ -74,6 +78,7 @@ async function boot() {
   bip.root.add(new THREE.PointLight(0x7cc1fe, 4, 6, 1.8));
   me.root.visible = bip.root.visible = false;
   scene.add(me.root, bip.root);
+  const peers = buildPeers(scene, !low);
 
   const target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
@@ -123,8 +128,22 @@ async function boot() {
   let coming: (() => void) | null = null;
   /** Nhân vật xoay một vòng khi đổi trang phục, 1 giảm về 0. */
   let spin = 0;
-  /** Đang ngồi vào bàn: `t` giây từ lúc bắt đầu, `on` là máy đang mở. */
-  let seat: { t: number; x: number; z: number; walk: number; on: boolean } | null = null;
+  /**
+   * Đang ngồi: `t` giây từ lúc bắt đầu, `on` là máy tính đang mở, `rest` là chỉ ngồi chơi (phím E).
+   */
+  let seat: {
+    spot: Spot;
+    t: number;
+    x: number;
+    z: number;
+    walk: number;
+    on: boolean;
+    rest: boolean;
+  } | null = null;
+  /** Đang bước khỏi sô pha: `t` từ 0 đến 1. */
+  let out: { x: number; z: number; to: [number, number]; t: number } | null = null;
+  /** Ghế bàn máy đã kéo vào bao nhiêu. */
+  let chair = 0;
   /** Vận tốc theo phương đứng khi nhảy. */
   let rush = 0;
   const jump = () => {
@@ -211,8 +230,8 @@ async function boot() {
   addEventListener('resize', paint);
   const stand = () => {
     if (!seat) return;
+    if (seat.spot.out) out = { x: pos.x, z: pos.z, to: seat.spot.out, t: 0 };
     seat = null;
-    office!.desk.pull(0);
     me.carry(true);
   };
   const walkTo = (p: Pt) => {
@@ -241,15 +260,35 @@ async function boot() {
     say(tallScreen() && s.parts.length > 1 ? `${s.say} Vuốt ngang để xem tiếp.` : s.say);
     paint();
   }
-  const SEAT = { x: HOME_X, z: -4.1 };
+  const SEAT = DESK;
+  const goSit = (spot: Spot, rest: boolean) => {
+    const walk = Math.min(1.3, Math.max(0.5, Math.hypot(pos.x - spot.x, pos.z - spot.z) / 7));
+    out = null;
+    seat = { spot, t: still ? walk + 1 : 0, x: pos.x, z: pos.z, walk, on: true, rest };
+  };
+  /** Chỗ trống gần nhất đủ gần để ngồi. */
+  const free = () => {
+    if (!inside || busy || seat || at || pos.y > 0) return;
+    const far = (s: Spot) => Math.hypot(pos.x - s.near[0], pos.z - s.near[1]);
+    return SPOTS.filter((s) => far(s) < s.near[2] && !peers.taken(s.id)).sort(
+      (a, b) => far(a) - far(b),
+    )[0];
+  };
+  /** Phím E: ngồi xuống chỗ gần nhất, hoặc đứng dậy. */
+  const rest = () => {
+    if (!inside || busy || panel.open) return;
+    if (seat) return overview();
+    const s = free();
+    if (!s) return;
+    path = [];
+    goSit(s, true);
+  };
   /** Ngồi xuống rồi máy quay lướt vào màn hình, xong mới mở máy. */
   function sit() {
     path = [];
     if (still) return openPanel(station('desk'));
-    const walk = Math.min(1.3, Math.max(0.5, Math.hypot(pos.x - SEAT.x, pos.z - SEAT.z) / 7));
-    seat = seat
-      ? { ...seat, t: seat.walk + 0.85, on: true }
-      : { t: 0, x: pos.x, z: pos.z, walk, on: true };
+    if (seat?.spot === DESK) seat = { ...seat, t: seat.walk + 0.85, on: true, rest: false };
+    else goSit(DESK, false);
     busy = true;
     office!.desk.wake();
   }
@@ -316,8 +355,8 @@ async function boot() {
     });
     walkTo({ x: HOME_X, z: 0.6 });
     const how = touch
-      ? 'Chạm xuống sàn để đi, bấm Nhảy để nhảy'
-      : 'Bấm xuống sàn hoặc dùng phím mũi tên để đi, phím cách để nhảy';
+      ? 'Chạm xuống sàn để đi, tới gần ghế thì bấm Ngồi xuống'
+      : 'Bấm xuống sàn hoặc dùng phím mũi tên để đi, phím cách để nhảy, tới gần ghế bấm E để ngồi';
     say(
       `${live.named ? `Chào ${saved.name}!` : 'Chào bạn, tôi là Bíp!'} ${how}. Bạn cần làm web, làm app hay tư vấn công nghệ thì bấm Dịch vụ, hoặc Liên hệ để trao đổi ngay.`,
     );
@@ -493,21 +532,54 @@ async function boot() {
     dropKey();
     onHost(false);
   };
-  const book = openBook((b, mine) => {
-    booked = true;
-    live.book = b;
-    live.mine = mine;
-    live.draw?.();
-    office?.guests.set(b, mine);
-    if (!b) return;
-    const here = b.list.filter((p) => p.on);
-    const fresh = here.find((p) => around && !around.has(p.id) && p.id !== mine);
-    around = new Set(here.map((p) => p.id));
-    if (fresh && inside) {
-      say(`${fresh.name} vừa vào nhà.`);
-      bip.cheer();
+  const book = openBook(
+    (b, mine) => {
+      booked = true;
+      live.book = b;
+      live.mine = mine;
+      live.draw?.();
+      office?.guests.set(b, mine);
+      if (!b) return;
+      const here = b.list.filter((p) => p.on);
+      const fresh = here.find((p) => around && !around.has(p.id) && p.id !== mine);
+      around = new Set(here.map((p) => p.id));
+      if (fresh && inside) {
+        say(`${fresh.name} vừa vào nhà.`);
+        bip.cheer();
+      }
+    },
+    onHost,
+    peers,
+  );
+  // báo chỗ đứng của mình: chỉ báo đều khi có người khác trong phòng, đứng một mình thì báo lúc dừng
+  let told = '';
+  let toldAt = 0;
+  let crowd = 0;
+  const tellPlace = () => {
+    const now = performance.now();
+    if (!inside) {
+      if (told) book.here(saved.look, null);
+      told = '';
+      return;
     }
-  }, onHost);
+    if (peers.size > crowd) told = told && 'x';
+    crowd = peers.size;
+    if (now - toldAt < (crowd ? 100 : 1000)) return;
+    const n = (v: number) => Math.round(v * 100) / 100;
+    const r = me.root.rotation.y;
+    const p: Place = [
+      n(pos.x - HOME_X),
+      n(pos.y),
+      n(pos.z),
+      n(Math.atan2(Math.sin(r), Math.cos(r))),
+      seat ? seat.spot.id : 0,
+    ];
+    const line = p.join() + saved.look.join();
+    if (line === told || (!crowd && told && speed > 0.1)) return;
+    told = line;
+    toldAt = now;
+    book.here(saved.look, p);
+  };
 
   // ---------- bảng chi tiết ----------
   const panel = el<HTMLDialogElement>('panel');
@@ -560,10 +632,22 @@ async function boot() {
       if (document.activeElement?.closest('button, a')) return;
       e.preventDefault();
       if (!e.repeat) jump();
+    } else if (e.code === 'KeyE') {
+      e.preventDefault();
+      if (!e.repeat) rest();
     } else if (e.key === 'Escape') overview();
     else if (/^[1-6]$/.test(e.key)) visit(STATIONS[Number(e.key) - 1]!.id);
   });
   el('jump').onclick = jump;
+  const sitBtn = el<HTMLButtonElement>('sit');
+  sitBtn.onclick = rest;
+  /** Mời ngồi khi đứng gần ghế, mời đứng dậy khi đang ngồi. */
+  const invite = () => {
+    const text = !inside || busy || at ? '' : seat ? 'Đứng dậy' : free() ? 'Ngồi xuống' : '';
+    if (sitBtn.hidden !== !text) sitBtn.hidden = !text;
+    const label = sitBtn.lastElementChild!;
+    if (text && label.textContent !== text) label.textContent = text;
+  };
   // bấm nút bằng chuột thì trả bàn phím về cho nhân vật
   host.addEventListener('click', (e) => {
     const b = document.activeElement;
@@ -710,7 +794,12 @@ async function boot() {
     const bx = pos.x;
     const bz = pos.z;
     pos.addScaledVector(v, dt);
-    if (!seat) collide(room, pos, 0.42);
+    if (out) {
+      out.t = Math.min(1, out.t + dt * 3.6);
+      pos.x = out.x + (out.to[0] - out.x) * out.t;
+      pos.z = out.z + (out.to[1] - out.z) * out.t;
+      if (out.t === 1) out = null;
+    } else if (!seat) collide(room, pos, 0.42);
     const real = Math.hypot(pos.x - bx, pos.z - bz) / Math.max(dt, 1e-4);
     if (path.length && real < 0.4) {
       if ((stuck += dt) > 0.8) path = [];
@@ -730,24 +819,31 @@ async function boot() {
 
     if (seat) {
       const s = seat;
+      const to = s.spot;
       if (s.on) s.t += dt;
       const ease = (a: number, b: number) => THREE.MathUtils.smoothstep(s.t, a, b);
       const go = ease(0, s.walk);
-      pos.set(s.x + (SEAT.x - s.x) * go, 0, s.z + (SEAT.z - s.z) * go);
-      room.desk.pull(ease(s.walk * 0.4, s.walk + 0.6));
+      pos.set(s.x + (to.x - s.x) * go, 0, s.z + (to.z - s.z) * go);
+      if (to === DESK) room.desk.pull((chair = ease(s.walk * 0.4, s.walk + 0.6)));
       if (s.t < s.walk) {
         me.walk(5, dt);
-        const face = Math.atan2(SEAT.x - s.x, SEAT.z - s.z);
+        const face = Math.atan2(to.x - s.x, to.z - s.z);
         me.root.rotation.y = turn(me.root.rotation.y, face, Math.min(1, dt * 12));
       } else {
-        me.root.rotation.y = turn(me.root.rotation.y, Math.PI, Math.min(1, dt * 11));
+        me.root.rotation.y = turn(me.root.rotation.y, to.face, Math.min(1, dt * 11));
         me.carry(false);
-        me.sit(ease(s.walk, s.walk + 0.6), 0.2);
+        me.sit(ease(s.walk, s.walk + 0.6), to.y);
       }
       if (busy && s.on && s.t >= s.walk + 1.7) {
         busy = false;
         openPanel(station('desk'));
       }
+    }
+
+    // không ngồi bàn máy: ghế về chỗ cũ, hoặc theo người đang ngồi
+    if (seat?.spot !== DESK) {
+      const k = THREE.MathUtils.damp(chair, peers.taken(DESK.id) ? 1 : 0, 6, dt);
+      if (Math.abs(k - chair) > 1e-4) room.desk.pull((chair = k));
     }
 
     // Bíp bay tới chỗ của mình ở từng góc, còn lại bay cạnh vai khách
@@ -809,7 +905,7 @@ async function boot() {
       }
     } else {
       walk(dt);
-      if (seat) {
+      if (seat && !seat.rest) {
         if (seat.on && seat.t >= seat.walk + 0.85) {
           wantLook.set(SEAT.x, 2.06, -6.12);
           want.set(SEAT.x, 2.06, -4.95);
@@ -819,6 +915,10 @@ async function boot() {
           want.set(SEAT.x - 2.2, 3.1, tallScreen() ? 1.4 : 0.1);
           pull = 5;
         }
+      } else if (seat && seat.spot !== DESK && tallScreen()) {
+        // ngồi sô pha trên màn hình dọc: nhìn thẳng vào ghế để thấy đủ hai người
+        wantLook.set(HOME_X + 10, 1.7, -1.6);
+        want.set(HOME_X + 2.2, 3.1, 0.4);
       } else if (at) {
         const s = tallScreen() ? (at.parts[part] ?? at.shot) : at.shot;
         // lùi đủ xa để thấy trọn khung, chừa chỗ cho thanh nút phía dưới
@@ -842,10 +942,15 @@ async function boot() {
     }
     // xem sát tường thì khách nhìn bằng mắt mình, không để nhân vật che nội dung
     if (inside) {
-      me.showName(!at && !seat);
+      me.showName(!at && (!seat || seat.rest));
       office!.guests.point(at?.id !== 'guests');
     }
     if (inside) me.root.visible = !at || at.id === 'desk' || eye.distanceTo(want) > 3.5;
+    // người khác cũng tránh ra khi khách đang đọc sát một góc
+    peers.group.visible = inside && me.root.visible;
+    if (inside) peers.tick(dt, !at);
+    tellPlace();
+    invite();
     const k = snap ? 1 : 1 - Math.exp(-dt * pull);
     // đứng gần thì bớt quầng sáng cho chữ và hình trong, rõ
     bloom.strength += ((inside ? (at ? 0.05 : 0.24) : 0.36) - bloom.strength) * k;
@@ -998,6 +1103,8 @@ async function boot() {
             x: pos.x - HOME_X,
             z: pos.z,
             ratio,
+            peers: peers.size,
+            seat: seat?.spot.id ?? 0,
           };
         },
       },

@@ -112,13 +112,27 @@ export interface Book {
   /** Giờ máy chủ trừ giờ máy khách. */
   skew: number;
 }
+/** Vị trí trong phòng: x, độ cao, z, hướng mặt, số ghế đang ngồi (0 là đứng). */
+export type Place = [number, number, number, number, number];
+/** Người khác trong phòng: `c` là tên tạm của kết nối. */
+export interface Others {
+  came: (c: string, name: string, look: Pick4, p: Place) => void;
+  moved: (c: string, p: Place) => void;
+  left: (c: string) => void;
+  clear: () => void;
+}
 export type Joined = 'ok' | 'ten' | 'nhanh' | 'mat' | 'chuc';
 
 /** Giữ một đường nối tới sổ khách, tự nối lại khi rớt mạng. */
 export function openBook(
   onChange: (b: Book | null, mine: number | null) => void,
   onHost: (yes: boolean) => void,
+  others: Others,
 ) {
+  let spot: { look: Pick4; p: Place } | null = null;
+  const place = () =>
+    ws?.readyState === WebSocket.OPEN &&
+    ws.send(JSON.stringify({ t: 'di', ...(spot ?? { p: null }) }));
   let ws: WebSocket | null = null;
   let tries = 0;
   let mine: number | null = null;
@@ -138,6 +152,7 @@ export function openBook(
       tries = 0;
       if (hostKey) ws!.send(JSON.stringify({ t: 'chu', key: hostKey }));
       send();
+      if (spot) place();
       beat = window.setInterval(() => ws?.readyState === 1 && ws.send('ping'), 40_000);
     };
     ws.onmessage = (e) => {
@@ -146,7 +161,14 @@ export function openBook(
       if (m.t === 'so') {
         const { list, total, here } = m;
         onChange({ list, total, here, skew: m.now - Date.now() }, mine);
-      } else if (m.t === 'moi') {
+      } else if (m.t === 'phong') {
+        others.clear();
+        for (const o of m.list) others.came(o.c, o.name, o.look, o.p);
+      } else if (m.t === 'toi') others.came(m.c, m.name, m.look, m.p);
+      else if (m.t === 'di') others.moved(m.c, m.p);
+      else if (m.t === 'roi') others.left(m.c);
+      else if (m.t === 'loi' && m.of === 'di') return;
+      else if (m.t === 'moi') {
         mine = m.id;
         answer('ok');
       } else if (m.t === 'luu') wished?.('ok');
@@ -162,6 +184,7 @@ export function openBook(
     };
     ws.onclose = () => {
       clearInterval(beat);
+      others.clear();
       if (++tries > 1) onChange(null, mine);
       // 1, 2, 4... tối đa 60 giây một lần
       setTimeout(connect, Math.min(60_000, 1000 * 2 ** (tries - 1)));
@@ -185,6 +208,12 @@ export function openBook(
         ws.send(JSON.stringify({ t: 'chuc', wish, sign }));
         setTimeout(() => ok('mat'), 4000);
       }),
+    /** Báo chỗ đứng của mình; `null` là đã ra khỏi phòng. */
+    here: (look: Pick4, p: Place | null) => {
+      if (!p && !spot) return;
+      spot = p && { look: [...look], p };
+      place();
+    },
     /** Chủ nhà xóa lời chúc và chữ ký, hoặc xóa cả khách. */
     remove: (id: number, all: boolean) => {
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'xoa', id, all }));

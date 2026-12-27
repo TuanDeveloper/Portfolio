@@ -6,6 +6,9 @@
  * khi danh sách đổi. Không lưu địa chỉ IP; `key` là mã ngẫu nhiên nằm trong trình duyệt của khách,
  * không gửi cho ai khác.
  *
+ * Khách ở trong phòng gửi {t:'di', look, p:[x, y, z, hướng, ghế]} khi đi lại, p rỗng là ra khỏi phòng;
+ * người khác nhận {t:'toi'} khi có người vào, {t:'di'} khi họ đi, {t:'roi'} khi họ rời. Vị trí không lưu lại.
+ *
  * Chủ nhà gửi {t:'chu', key} khớp với khóa bí mật CHU_NHA (tạo bằng `npm run khoa`), rồi
  * {t:'xoa', id, all} để xóa lời chúc và chữ ký, hoặc xóa cả khách (all: true).
  */
@@ -19,6 +22,18 @@ const SHOW = 30;
 const KEEP = 500;
 /** Kiểu tóc, màu áo, màu tóc, màu da: khớp với LOOKS trong src/scripts/nha/guest.ts. */
 const LOOK = [4, 6, 5, 4];
+/** Số nhân vật cùng hiện trong phòng, và số lần báo vị trí tối đa mỗi giây của một khách. */
+const ROOM = 30;
+const RATE = 15;
+const isLook = (l) =>
+  Array.isArray(l) &&
+  l.length === LOOK.length &&
+  l.every((v, i) => Number.isInteger(v) && v >= 0 && v < LOOK[i]);
+const isPlace = (p) =>
+  Array.isArray(p) &&
+  p.length === 5 &&
+  p.every((v) => Number.isFinite(v) && Math.abs(v) < 20) &&
+  Number.isInteger(p[4]);
 const HALF_HOUR = 30 * 60e3;
 const hash = (s) => createHash('sha256').update(s).digest();
 
@@ -40,6 +55,8 @@ export default {
 export class SoKhach extends DurableObject {
   /** Số lần ghi tên gần đây của từng địa chỉ, chỉ nằm trong bộ nhớ tạm. */
   recent = new Map();
+  /** Nhịp báo vị trí của từng kết nối. */
+  beat = new WeakMap();
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -60,8 +77,11 @@ export class SoKhach extends DurableObject {
     if (this.ctx.getWebSockets().length > 2000) return new Response('Đông khách', { status: 503 });
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ ip: req.headers.get('CF-Connecting-IP') ?? '' });
+    // `c` là tên tạm của kết nối, để phân biệt cả khi một người mở hai cửa sổ
+    const c = crypto.randomUUID().slice(0, 8);
+    server.serializeAttachment({ c, ip: req.headers.get('CF-Connecting-IP') ?? '' });
     server.send(this.book());
+    server.send(JSON.stringify({ t: 'phong', list: this.room().map(this.face) }));
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -91,6 +111,43 @@ export class SoKhach extends DurableObject {
           // khách vừa rời đi
         }
   }
+  /** Những người đang có mặt trong phòng. */
+  room = () =>
+    this.ctx
+      .getWebSockets()
+      .map((ws) => ws.deserializeAttachment())
+      .filter((w) => w?.p);
+  face = ({ c, name, look, p }) => ({ c, name: name ?? '', look, p });
+  /** Báo cho mọi người trừ `ws`. */
+  cast(ws, m) {
+    const msg = JSON.stringify(m);
+    for (const w of this.ctx.getWebSockets())
+      if (w !== ws)
+        try {
+          w.send(msg);
+        } catch {
+          // khách vừa rời đi
+        }
+  }
+  move(ws, m, no) {
+    const now = Date.now();
+    const b = this.beat.get(ws) ?? { at: now, n: 0 };
+    if (now - b.at > 1000) Object.assign(b, { at: now, n: 0 });
+    this.beat.set(ws, b);
+    const who = ws.deserializeAttachment();
+    if (m.p === null) {
+      if (!who.p) return;
+      ws.serializeAttachment({ ...who, p: undefined });
+      return this.cast(ws, { t: 'roi', c: who.c });
+    }
+    if (++b.n > RATE) return;
+    if (!isPlace(m.p) || !isLook(m.look)) return no('sai');
+    if (!who.p && this.room().length >= ROOM) return;
+    const next = { ...who, look: m.look, p: m.p };
+    ws.serializeAttachment(next);
+    const same = who.p && who.look.join() === m.look.join();
+    this.cast(ws, same ? { t: 'di', c: who.c, p: m.p } : { t: 'toi', ...this.face(next) });
+  }
   /** Mỗi địa chỉ ghi tên mới hoặc đổi tên tối đa 8 lần trong 10 phút. */
   busy(ip) {
     const now = Date.now();
@@ -111,16 +168,12 @@ export class SoKhach extends DurableObject {
       return no('sai');
     }
     if (m?.t === 'chuc') return this.wish(ws, m, no);
+    if (m?.t === 'di') return this.move(ws, m, no);
     if (m?.t === 'chu') return this.owner(ws, m, no);
     if (m?.t === 'xoa') return this.remove(ws, m, no);
     if (m?.t !== 'vao') return no('sai');
     const { key, look } = m;
-    const ok =
-      /^[\w-]{20,40}$/.test(key) &&
-      Array.isArray(look) &&
-      look.length === LOOK.length &&
-      look.every((v, i) => Number.isInteger(v) && v >= 0 && v < LOOK[i]);
-    if (!ok) return no('sai');
+    if (!/^[\w-]{20,40}$/.test(key) || !isLook(look)) return no('sai');
     const name = tidy(m.name);
     if (!name) return no('ten');
 
@@ -146,7 +199,9 @@ export class SoKhach extends DurableObject {
     } else if (!same || now - was.at > HALF_HOUR)
       this.sql.exec('UPDATE khach SET name=?, look=?, at=? WHERE id=?', name, dress, now, was.id);
     const { id } = this.sql.exec('SELECT id FROM khach WHERE key = ?', key).one();
-    ws.serializeAttachment({ ...who, id });
+    const next = { ...who, id, name };
+    ws.serializeAttachment(next);
+    if (who.p && who.name !== name) this.cast(ws, { t: 'toi', ...this.face(next) });
     ws.send(JSON.stringify({ t: 'moi', id, name }));
     this.tell();
   }
@@ -185,15 +240,19 @@ export class SoKhach extends DurableObject {
       if (rowsWritten) this.kv.put('tong', Math.max(0, this.kv.get('tong') - 1));
       // người đó còn mở trang thì không tính là đang ở trong nhà nữa
       for (const w of this.ctx.getWebSockets()) {
-        const { id, ...rest } = w.deserializeAttachment() ?? {};
-        if (id === m.id) w.serializeAttachment(rest);
+        const { id, name: _, ...rest } = w.deserializeAttachment() ?? {};
+        if (id !== m.id) continue;
+        w.serializeAttachment(rest);
+        if (rest.p) this.cast(w, { t: 'toi', ...this.face(rest) });
       }
     } else this.sql.exec("UPDATE khach SET wish='', sign='' WHERE id = ?", m.id);
     this.tell();
   }
 
   webSocketClose(ws) {
-    if (ws.deserializeAttachment()?.id) this.tell(ws);
+    const who = ws.deserializeAttachment();
+    if (who?.p) this.cast(ws, { t: 'roi', c: who.c });
+    if (who?.id) this.tell(ws);
   }
   webSocketError(ws) {
     this.webSocketClose(ws);
