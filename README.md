@@ -27,7 +27,7 @@ Kênh liên hệ để trống không hiện trên bản build. Khi đưa lên m
 
 Thư mục `khach/` là một Cloudflare Worker riêng, giữ tên khách và báo ngay cho mọi người đang xem. Khách trong phòng cũng thấy nhân vật của nhau qua dịch vụ này; vị trí không được lưu.
 
-Worker này cũng chạy phòng game bắn súng ở trang `/game`: bản đồ ở `khach/src/san.js`, thông số súng, dao, bom, hộp máu cũng ở đó, luật chơi ở `khach/src/tran.js`, phần hình và điều khiển ở `src/scripts/game/`. Điểm chỉ giữ trong trận.
+Worker này cũng chạy phòng game bắn súng ở trang `/game`: ba bản đồ ở `khach/src/san.js` (mỗi trận đổi một cái, hình dựng ở `src/scripts/game/arena.ts`), thông số súng, dao, bom, hộp máu cũng ở đó, luật chơi ở `khach/src/tran.js`, phần hình và điều khiển ở `src/scripts/game/`. Điểm chỉ giữ trong trận.
 
 Sửa `khach/` thì chạy `npm run deploy` trước khi đẩy trang lên.
 

@@ -3,12 +3,12 @@
  * nên đổi bản đồ ở đây là đổi cả hai nơi. Đơn vị là mét, gốc ở giữa sân.
  */
 
-/** Nửa bề rộng (x) và nửa bề sâu (z) của sân. */
-export const FIELD = { x: 18, z: 14 };
 /** Người chơi: bán kính khi đi lại, chiều cao và bán kính trúng đạn, độ cao của mắt. */
 export const BODY = { r: 0.42, tall: 1.9, hit: 0.42, eye: 1.45 };
-/** Tốc độ chạy (m/giây), lực nhảy và trọng lực: khớp với cách đi trong phòng của Tuấn. */
-export const MOVE = { speed: 6, jump: 6, fall: 16 };
+/** Tốc độ chạy (m/giây), lực nhảy và trọng lực: nhảy cao khoảng 1,5 m, đủ qua vật cản thấp 1,1 m. */
+export const MOVE = { speed: 6, jump: 7, fall: 16 };
+/** Vật cản thấp hơn mức này thì nhảy lên đứng được; cao hơn thì chặn hẳn, dù đang ở độ cao nào. */
+export const LOW = 1.4;
 /** Tầm xa nhất của một tia. */
 export const FAR = 60;
 /**
@@ -45,59 +45,8 @@ export const BOMB = {
   push: 12,
   lift: 3,
 };
-/** Hộp hồi máu: máu được thêm, tầm nhặt (m), thời gian có lại (ms) và chỗ đặt. */
+/** Hộp hồi máu: máu được thêm, tầm nhặt (m) và thời gian có lại (ms); chỗ đặt nằm trong từng bản đồ. */
 export const HEAL = { hp: 40, near: 0.95, back: 15e3 };
-export const PACKS = [
-  [-11.5, 0],
-  [11.5, 0],
-  [0, -5],
-  [0, 5],
-];
-
-const block = (x, z, w, d, h) => ({ x, z, hw: w / 2, hd: d / 2, h });
-const four = (x, z, w, d, h) =>
-  [-1, 1].flatMap((i) => [-1, 1].map((k) => block(i * x, k * z, w, d, h)));
-/** Vật cản, không xoay. Thấp hơn mắt (1,1 m) thì bắn qua được nhưng không đi qua được. */
-export const BLOCKS = [
-  block(0, 0, 4, 4, 3),
-  block(-9, 0, 1, 7, 3),
-  block(9, 0, 1, 7, 3),
-  block(0, -8, 8, 1, 3),
-  block(0, 8, 8, 1, 3),
-  ...four(5, 4.5, 2.4, 1, 1.1),
-  ...four(13.5, 6, 1, 3, 1.1),
-  ...four(13, 11, 2, 2, 2),
-];
-
-/** Chỗ hồi sinh. */
-export const SPAWNS = [
-  [-16, -12],
-  [16, -12],
-  [-16, 12],
-  [16, 12],
-  [-16, 0],
-  [16, 0],
-  [0, -12],
-  [0, 12],
-];
-
-const at = (b, x, z, r) => Math.abs(x - b.x) < b.hw + r && Math.abs(z - b.z) < b.hd + r;
-/** Hình tròn bán kính r đặt ở đây có chạm vật cản hoặc ra ngoài sân không. */
-export const blocked = (x, z, r) =>
-  Math.abs(x) > FIELD.x - r || Math.abs(z) > FIELD.z - r || BLOCKS.some((b) => at(b, x, z, r));
-
-/** Đẩy người chơi ra khỏi vật cản và giữ trong sân; sửa thẳng vào p. */
-export function push(p, r = BODY.r) {
-  for (const b of BLOCKS) {
-    if (!at(b, p.x, p.z, r)) continue;
-    const dx = b.hw + r - Math.abs(p.x - b.x);
-    const dz = b.hd + r - Math.abs(p.z - b.z);
-    if (dx < dz) p.x += p.x < b.x ? -dx : dx;
-    else p.z += p.z < b.z ? -dz : dz;
-  }
-  p.x = Math.max(r - FIELD.x, Math.min(FIELD.x - r, p.x));
-  p.z = Math.max(r - FIELD.z, Math.min(FIELD.z - r, p.z));
-}
 
 /** Đoạn của tia (tính theo t) nằm giữa hai mặt phẳng lo và hi trên một trục; null là không cắt. */
 function slab(o, d, lo, hi, t) {
@@ -107,24 +56,6 @@ function slab(o, d, lo, hi, t) {
   const from = Math.max(t[0], Math.min(a, b));
   const to = Math.min(t[1], Math.max(a, b));
   return from <= to ? [from, to] : null;
-}
-
-/** Khoảng cách tia đi được tới vật cản, tường hoặc sàn, tối đa `far`. `d` dài 1. */
-export function rayField(o, d, far = FAR) {
-  let best = far;
-  for (const b of BLOCKS) {
-    let t = slab(o[0], d[0], b.x - b.hw, b.x + b.hw, [0, best]);
-    t = t && slab(o[2], d[2], b.z - b.hd, b.z + b.hd, t);
-    t = t && slab(o[1], d[1], 0, b.h, t);
-    if (t) best = Math.min(best, t[0]);
-  }
-  for (const [i, half] of [
-    [0, FIELD.x],
-    [2, FIELD.z],
-  ])
-    if (Math.abs(d[i]) > 1e-9) best = Math.min(best, (Math.sign(d[i]) * half - o[i]) / d[i]);
-  if (d[1] < -1e-9) best = Math.min(best, -o[1] / d[1]);
-  return Math.max(0, best);
 }
 
 /** Khoảng cách tia chạm người đứng ở p = [x, y, z] (hình trụ đứng), hoặc null. */
@@ -172,54 +103,215 @@ export const toss = (eye, d) => ({
 });
 /** Một bước bay của bom; bước luôn dài bằng nhau nên máy chủ và mọi trình duyệt ra cùng một đường. */
 export const FLY = 1 / 60;
-const solid = ([x, y, z]) =>
-  Math.abs(x) > FIELD.x - BOMB.r ||
-  Math.abs(z) > FIELD.z - BOMB.r ||
-  y < BOMB.r ||
-  BLOCKS.some((b) => y < b.h + BOMB.r && at(b, x, z, BOMB.r));
-export function fly(b) {
-  b.v[1] -= MOVE.fall * FLY;
-  for (const i of [0, 2, 1]) {
-    const was = b.p[i];
-    b.p[i] += b.v[i] * FLY;
-    if (!solid(b.p)) continue;
-    // chạm: nảy ngược lại, yếu đi; chạm mặt nằm ngang thì lăn chậm dần
-    b.p[i] = was;
-    b.v[i] *= -0.4;
-    if (i === 1) {
-      b.v[0] *= 0.8;
-      b.v[2] *= 0.8;
+
+const at = (b, x, z, r) => Math.abs(x - b.x) < b.hw + r && Math.abs(z - b.z) < b.hd + r;
+/** Vật cản này có chặn người đang ở độ cao y không. */
+const stops = (b, y) => b.h > LOW || y < b.h - 0.02;
+
+/**
+ * Một bản đồ. Nhiều phòng trong máy chủ có thể đang chơi các bản đồ khác nhau cùng lúc, nên mọi phép tính
+ * đều hỏi thẳng bản đồ của phòng mình chứ không có biến "bản đồ hiện tại" dùng chung.
+ */
+class San {
+  /**
+   * `size` nửa bề rộng (x) và nửa bề sâu (z); `blocks` vật cản không xoay; `spawns` chỗ hồi sinh;
+   * `packs` chỗ đặt hộp máu; `ways` các điểm robot đi qua, ngoài những chỗ hồi sinh.
+   * @param {{ name: string, size: { x: number, z: number },
+   *   blocks: { x: number, z: number, hw: number, hd: number, h: number }[],
+   *   spawns: number[][], packs: number[][], ways: number[][] }} plan
+   */
+  constructor({ name, size, blocks, spawns, packs, ways }) {
+    this.name = name;
+    this.size = size;
+    this.blocks = blocks;
+    this.spawns = spawns;
+    this.packs = packs;
+    this.nodes = [...spawns, ...ways];
+    /** Với mỗi điểm là những điểm đi thẳng tới được. */
+    this.links = this.nodes.map((a, i) =>
+      this.nodes.flatMap((b, k) =>
+        k !== i && Math.hypot(a[0] - b[0], a[1] - b[1]) < 15 && this.clear(a, b, BODY.r + 0.1)
+          ? [k]
+          : [],
+      ),
+    );
+  }
+
+  /** Hình tròn bán kính r đặt ở đây, chân ở độ cao y, có chạm vật cản hoặc ra ngoài sân không. */
+  blocked(x, z, r, y = 0) {
+    return (
+      Math.abs(x) > this.size.x - r ||
+      Math.abs(z) > this.size.z - r ||
+      this.blocks.some((b) => stops(b, y) && at(b, x, z, r))
+    );
+  }
+
+  /** Độ cao của mặt đứng ngay dưới chân người đang ở độ cao y: sàn hoặc nóc vật cản thấp. */
+  under(x, z, r, y) {
+    let top = 0;
+    for (const b of this.blocks)
+      if (b.h > top && b.h <= y + 0.02 && !stops(b, y) && at(b, x, z, r)) top = b.h;
+    return top;
+  }
+
+  /** Đẩy người chơi ra khỏi vật cản và giữ trong sân; sửa thẳng vào p. */
+  push(p, r = BODY.r) {
+    for (const b of this.blocks) {
+      if (!stops(b, p.y) || !at(b, p.x, p.z, r)) continue;
+      const dx = b.hw + r - Math.abs(p.x - b.x);
+      const dz = b.hd + r - Math.abs(p.z - b.z);
+      if (dx < dz) p.x += p.x < b.x ? -dx : dx;
+      else p.z += p.z < b.z ? -dz : dz;
+    }
+    p.x = Math.max(r - this.size.x, Math.min(this.size.x - r, p.x));
+    p.z = Math.max(r - this.size.z, Math.min(this.size.z - r, p.z));
+  }
+
+  /** Khoảng cách tia đi được tới vật cản, tường hoặc sàn, tối đa `far`. `d` dài 1. */
+  ray(o, d, far = FAR) {
+    let best = far;
+    for (const b of this.blocks) {
+      let t = slab(o[0], d[0], b.x - b.hw, b.x + b.hw, [0, best]);
+      t = t && slab(o[2], d[2], b.z - b.hd, b.z + b.hd, t);
+      t = t && slab(o[1], d[1], 0, b.h, t);
+      if (t) best = Math.min(best, t[0]);
+    }
+    for (const [i, half] of [
+      [0, this.size.x],
+      [2, this.size.z],
+    ])
+      if (Math.abs(d[i]) > 1e-9) best = Math.min(best, (Math.sign(d[i]) * half - o[i]) / d[i]);
+    if (d[1] < -1e-9) best = Math.min(best, -o[1] / d[1]);
+    return Math.max(0, best);
+  }
+
+  /** Đi thẳng từ a tới b (đều là [x, z]) ở độ cao y, bề rộng r, có thông không. */
+  clear(a, b, r, y = 0) {
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    return !this.blocks.some((k) => {
+      if (!stops(k, y)) return false;
+      const t = slab(a[0], dx, k.x - k.hw - r, k.x + k.hw + r, [0, 1]);
+      return t && slab(a[1], dz, k.z - k.hd - r, k.z + k.hd + r, t);
+    });
+  }
+
+  /** Quả bom ở đây có chạm gì không. */
+  solid([x, y, z]) {
+    return (
+      Math.abs(x) > this.size.x - BOMB.r ||
+      Math.abs(z) > this.size.z - BOMB.r ||
+      y < BOMB.r ||
+      this.blocks.some((b) => y < b.h + BOMB.r && at(b, x, z, BOMB.r))
+    );
+  }
+  /** Bom bay một bước. */
+  fly(b) {
+    b.v[1] -= MOVE.fall * FLY;
+    for (const i of [0, 2, 1]) {
+      const was = b.p[i];
+      b.p[i] += b.v[i] * FLY;
+      if (!this.solid(b.p)) continue;
+      // chạm: nảy ngược lại, yếu đi; chạm mặt nằm ngang thì lăn chậm dần
+      b.p[i] = was;
+      b.v[i] *= -0.4;
+      if (i === 1) {
+        b.v[0] *= 0.8;
+        b.v[2] *= 0.8;
+      }
     }
   }
 }
 
-/** Đi thẳng từ a tới b (đều là [x, z]) với bề rộng r có vướng gì không. */
-export function clear(a, b, r) {
-  const dx = b[0] - a[0];
-  const dz = b[1] - a[1];
-  return !BLOCKS.some((k) => {
-    const t = slab(a[0], dx, k.x - k.hw - r, k.x + k.hw + r, [0, 1]);
-    return t && slab(a[1], dz, k.z - k.hd - r, k.z + k.hd + r, t);
-  });
-}
-
-/** Các điểm robot đi qua, và với mỗi điểm là những điểm đi thẳng tới được. */
-export const NODES = [
-  ...SPAWNS,
-  ...[-1, 1].flatMap((i) => [
-    [i * 7, -11],
-    [i * 7, 11],
-    [i * 11, -8],
-    [i * 11, 8],
-    [i * 11, 0],
-    [i * 6.5, -6.5],
-    [i * 6.5, 6.5],
-    [i * 5.5, 0],
-    [0, i * 5],
-  ]),
+const block = (x, z, w, d, h) => ({ x, z, hw: w / 2, hd: d / 2, h });
+/** Lặp một điểm hay một vật cản sang bên kia sân: hai bên trái phải, hai đầu, hoặc cả bốn góc. */
+const sides = (x, z) => [
+  [-x, z],
+  [x, z],
 ];
-export const LINKS = NODES.map((a, i) =>
-  NODES.flatMap((b, k) =>
-    k !== i && Math.hypot(a[0] - b[0], a[1] - b[1]) < 15 && clear(a, b, BODY.r + 0.1) ? [k] : [],
-  ),
-);
+const ends = (x, z) => [
+  [x, -z],
+  [x, z],
+];
+const corners = (x, z) => [...sides(x, -z), ...sides(x, z)];
+const blocks = (list, w, d, h) => list.map(([x, z]) => block(x, z, w, d, h));
+
+/** Các bản đồ, mỗi trận một cái, xoay vòng theo thứ tự này. Hình của từng cái ở src/scripts/game/arena.ts. */
+export const MAPS = [
+  new San({
+    name: 'Sân đêm',
+    size: { x: 18, z: 14 },
+    blocks: [
+      block(0, 0, 4, 4, 3),
+      ...blocks(sides(9, 0), 1, 7, 3),
+      ...blocks(ends(0, 8), 8, 1, 3),
+      ...blocks(corners(5, 4.5), 2.4, 1, 1.1),
+      ...blocks(corners(13.5, 6), 1, 3, 1.1),
+      ...blocks(corners(13, 11), 2, 2, 2),
+    ],
+    spawns: [...corners(16, 12), ...sides(16, 0), ...ends(0, 12)],
+    packs: [...sides(11.5, 0), ...ends(0, 5)],
+    ways: [
+      ...corners(7, 11),
+      ...corners(11, 8),
+      ...corners(6.5, 6.5),
+      ...sides(11, 0),
+      ...sides(5.5, 0),
+      ...ends(0, 5),
+    ],
+  }),
+  // hẹp, nhiều lối rẽ: hợp hoa cải và dao
+  new San({
+    name: 'Kho hàng',
+    size: { x: 15, z: 12 },
+    blocks: [
+      block(0, 0, 3, 1.2, 1.1),
+      ...blocks(corners(4.5, 3.2), 5, 1.6, 2.6),
+      ...blocks(corners(10.5, 5.5), 1.6, 5, 2.6),
+      ...blocks(sides(10.5, 0), 1.2, 2.4, 1.1),
+      ...blocks(corners(4, 8), 3, 1.2, 1.1),
+      ...blocks(ends(0, 7), 1.6, 2.6, 2.6),
+    ],
+    spawns: [...corners(13.2, 10.2), ...sides(13.2, 0), ...ends(0, 10.6)],
+    packs: [...sides(8.4, 0), ...ends(0, 4.6)],
+    ways: [
+      ...corners(8.35, 5.5),
+      ...corners(8.35, 10.3),
+      ...corners(13.2, 5),
+      ...corners(3.5, 5.7),
+      ...corners(4, 10.3),
+      ...sides(8.35, 0),
+      ...sides(4.5, 0),
+      ...ends(0, 1.5),
+      ...ends(0, 4.6),
+    ],
+  }),
+  // rộng và thoáng, nhiều tường thấp để nhảy: hợp súng ngắm
+  new San({
+    name: 'Sân thượng',
+    size: { x: 22, z: 15 },
+    blocks: [
+      block(0, 0, 3, 3, 2.8),
+      ...blocks(corners(7, 4), 4, 0.8, 1.1),
+      ...blocks(corners(12.5, 8.5), 0.8, 4, 1.1),
+      ...blocks(sides(11, 0), 0.8, 5, 1.1),
+      ...blocks(ends(0, 8), 5, 0.8, 1.1),
+      ...blocks(corners(16.5, 3.5), 2, 2, 2.4),
+      ...blocks(corners(5.5, 10.8), 2.2, 1.4, 2.2),
+    ],
+    spawns: [...corners(20, 13), ...sides(20, 0), ...ends(0, 13)],
+    packs: [...sides(14, 0), ...ends(0, 4.5)],
+    ways: [
+      ...corners(19.5, 7),
+      ...corners(16, 11),
+      ...corners(9, 12.8),
+      ...corners(9.8, 7),
+      ...corners(14.3, 6),
+      ...corners(3.8, 6.2),
+      ...sides(14, 0),
+      ...sides(7, 0),
+      ...ends(0, 4.5),
+      ...ends(0, 10.5),
+    ],
+  }),
+];

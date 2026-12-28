@@ -1,9 +1,11 @@
 /** Nhân vật trong trận: người khác đi mượt giữa các tin của máy chủ, robot có màu riêng, ai bị hạ thì ngã xuống. */
 import * as THREE from 'three';
+import { BODY } from '../../../khach/src/san.js';
 import { Avatar } from '../nha/actors';
 import type { Look } from '../nha/actors';
 import { toLook } from '../nha/guest';
 import { beam, CYAN } from '../nha/scifi';
+import type { San } from './arena';
 import type { Face, Row, Spot } from './net';
 import { model, scrap, TIP } from './weapons';
 
@@ -32,14 +34,31 @@ export interface One extends Face {
   /** Độ ngã khi bị hạ, 0 đến 1. */
   fall: number;
   shield: THREE.Mesh;
+  /** Giật lùi vì trúng đòn, 1 giảm về 0. */
+  jolt: number;
   /** Đang cầm dao trong tay (chỉ mình thấy của mình), và thời gian còn lại của nhát chém. */
   blade: boolean;
   cut: number;
-  /** Món đang vẽ trong tay: số thứ tự súng, hoặc -1 là dao. */
+  /** Món đang vẽ trong tay: số thứ tự súng, hoặc -1 là dao; và băng đạn của nó. */
   shown: number;
+  mag?: THREE.Object3D;
+  /** Đang nạp đạn tới đâu, 0 đến 1 (-1 là không nạp), và nạp hết bao lâu (giây). */
+  load: number;
+  span: number;
 }
 
-export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
+/** Lúc băng cũ rời súng và lúc băng mới bắt đầu vào, theo tiến độ nạp. */
+const OUT = 0.2;
+const IN = 0.5;
+
+export function buildCrowd(
+  scene: THREE.Scene,
+  shadow: boolean,
+  /** Băng đạn cũ rơi ra ở chỗ này. */
+  drop: (at: THREE.Vector3, gun: number) => void,
+  map: () => San,
+) {
+  const spot = new THREE.Vector3();
   const all = new Map<number, One>();
   const bubble = new THREE.SphereGeometry(1, 24, 16);
   const remove = (id: number) => {
@@ -56,6 +75,20 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
     o.shown = want;
     const was = o.body.hold(model(want));
     if (was) scrap(was);
+    o.mag = o.body.item!.getObjectByName('mag');
+    if (o.mag) o.mag.userData.y = o.mag.position.y;
+  };
+  /** Tiến độ nạp đạn và chỗ của băng đạn. */
+  const refill = (o: One, dt: number) => {
+    const was = o.load;
+    if (was >= 0) o.load += dt / o.span;
+    if (o.load >= 1 || o.hp <= 0) o.load = -1;
+    if (!o.mag) return;
+    const k = o.load;
+    if (was < OUT && k >= OUT) drop(o.mag.getWorldPosition(spot), o.gun);
+    o.mag.visible = k < OUT || k > IN;
+    const off = k > IN ? 1 - THREE.MathUtils.smoothstep(k, IN, 0.64) : 0;
+    o.mag.position.y = (o.mag.userData.y as number) - off * 0.3;
   };
   /** Dáng người theo chỗ đứng và hướng nhìn. */
   const pose = (o: One, p: Spot, speed: number, dt: number) => {
@@ -64,12 +97,15 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
     root.rotation.y = p[3];
     [, , , o.yaw, o.pitch] = p;
     o.body.walk(Math.min(7, speed), dt);
-    o.body.jump(THREE.MathUtils.smoothstep(p[1], 0, 0.5));
+    o.body.jump(THREE.MathUtils.smoothstep(p[1] - map().under(p[0], p[2], BODY.r, p[1]), 0, 0.5));
     o.cut = Math.max(0, o.cut - dt);
     equip(o);
-    o.body.aim(p[4], o.shown < 0 ? 1 - o.cut / CUT : undefined);
+    refill(o, dt);
+    if (o.shown < 0) o.body.aim(p[4], 1 - o.cut / CUT);
+    else o.body.aim(p[4], undefined, Math.max(0, o.load));
     o.fall = o.hp > 0 ? 0 : Math.min(1, o.fall + dt * 3);
-    root.rotation.x = -o.fall * 1.45;
+    o.jolt = Math.max(0, o.jolt - dt * 6);
+    root.rotation.x = -o.fall * 1.45 - o.jolt * 0.22;
     root.visible = o.fall < 1;
     o.shield.visible = o.safe && o.hp > 0;
   };
@@ -100,9 +136,12 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
         pitch: 0,
         way: [],
         fall: 0,
+        jolt: 0,
         blade: false,
         cut: 0,
         shown: -2,
+        load: -1,
+        span: 1,
       };
       equip(o);
       all.set(f.id, o);
@@ -121,11 +160,15 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
     /** Hồi sinh ở chỗ khác: bỏ các mốc cũ để không trượt ngang sân. */
     respawn(id: number, p: Spot, at: number, gun: number) {
       const o = all.get(id);
-      if (o) Object.assign(o, { hp: 100, fall: 0, gun, way: [{ at, p }] });
+      if (o) Object.assign(o, { hp: 100, fall: 0, jolt: 0, load: -1, gun, way: [{ at, p }] });
     },
     /** Ra một nhát chém. */
     slash(o: One) {
       o.cut = CUT;
+    },
+    /** Bắt đầu nạp đạn, xong sau `ms`. */
+    reload(o: One, ms: number) {
+      Object.assign(o, { load: 0, span: ms / 1000 });
     },
     /** Đầu nòng súng. */
     muzzle: (o: One, to: THREE.Vector3) => o.body.tip(to, TIP[Math.max(0, o.shown)]!),

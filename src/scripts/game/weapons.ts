@@ -1,14 +1,15 @@
 /** Hình bốn khẩu súng (theo thứ tự GUNS trong khach/src/san.js), dao, bom và hộp máu. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { BOMB, FLY, fly, PACKS, toss, aim } from '../../../khach/src/san.js';
+import { aim, BOMB, FLY, toss } from '../../../khach/src/san.js';
 import { pool } from '../nha/kit';
+import type { San } from './arena';
 
 const WHITE = 0xe4e9f7;
 const DARK = 0x1a2350;
 const GREEN = 0x5ff0a8;
 /** Màu vạch sáng để phân biệt súng từ xa. */
-const GLOW = [0x4fe0ff, 0xffc14f, 0xff7a3d, 0xc58bff];
+export const GLOW = [0x4fe0ff, 0xffc14f, 0xff7a3d, 0xc58bff];
 /** Đầu nòng cách vai bao xa. */
 export const TIP = [0.95, 0.82, 0.92, 1.28];
 
@@ -17,7 +18,7 @@ const mat = (color: number, roughness = 0.4) =>
 const light = (color: number, k = 1.4) =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
 
-/** Dựng một món cầm tay: số thứ tự súng, hoặc -1 là dao. */
+/** Dựng một món cầm tay: số thứ tự súng, hoặc -1 là dao. Băng đạn là khối tên `mag`, rời ra được khi nạp. */
 export function model(kind: number) {
   const g = new THREE.Group();
   const put = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
@@ -42,28 +43,78 @@ export function model(kind: number) {
   const shell = mat(WHITE);
   const glow = light(GLOW[kind]!);
   put(box(0.07, 0.18, 0.09), dark, 0, -0.05, 0.42);
+  /** Băng đạn: vỏ tối, đáy sáng cùng màu súng. */
+  const mag = (w: number, h: number, d: number, y: number, z: number) => {
+    const m = new THREE.Group();
+    m.name = 'mag';
+    m.position.set(0, y, z);
+    const foot = new THREE.Mesh(box(w * 1.15, 0.035, d * 1.15), glow);
+    foot.position.y = -h / 2;
+    m.add(new THREE.Mesh(box(w, h, d), dark), foot);
+    g.add(m);
+  };
   if (kind === 0) {
     put(box(0.11, 0.15, 0.46), shell, 0, 0.07, 0.52);
+    mag(0.06, 0.18, 0.1, -0.07, 0.6);
     pipe(0.04, 0.2, dark, 0, 0.08, 0.82);
     put(box(0.118, 0.03, 0.3), glow, 0, 0.09, 0.52);
   } else if (kind === 1) {
     put(box(0.12, 0.17, 0.32), shell, 0, 0.07, 0.5);
-    put(box(0.06, 0.26, 0.08), dark, 0, -0.1, 0.58);
+    mag(0.06, 0.28, 0.08, -0.12, 0.58);
     pipe(0.03, 0.16, dark, 0, 0.08, 0.73);
     put(box(0.128, 0.03, 0.2), glow, 0, 0.1, 0.5);
   } else if (kind === 2) {
     put(box(0.17, 0.17, 0.34), shell, 0, 0.06, 0.48);
     for (const x of [-0.05, 0.05]) pipe(0.046, 0.3, dark, x, 0.09, 0.77);
-    put(box(0.18, 0.09, 0.14), dark, 0, 0, 0.7);
+    put(box(0.18, 0.09, 0.14), dark, 0, 0, 0.78);
+    mag(0.13, 0.12, 0.15, -0.06, 0.58);
     put(box(0.178, 0.03, 0.22), glow, 0, 0.09, 0.48);
   } else {
     put(box(0.1, 0.13, 0.56), shell, 0, 0.06, 0.5);
+    mag(0.055, 0.15, 0.13, -0.06, 0.6);
     pipe(0.027, 0.5, dark, 0, 0.07, 1.02);
     pipe(0.05, 0.24, dark, 0, 0.19, 0.5);
     pipe(0.043, 0.01, glow, 0, 0.19, 0.375);
     put(box(0.108, 0.025, 0.34), glow, 0, 0.07, 0.52);
   }
   return g;
+}
+/** Chụp hình nghiêng của từng khẩu súng vào các khung vẽ ở màn chọn, nên hình luôn khớp với súng trong trận. */
+export function portraits(list: Iterable<HTMLCanvasElement>) {
+  const shots = [...list];
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x93a0e0, 4.2));
+  const key = new THREE.DirectionalLight(0xffffff, 3);
+  key.position.set(-3, 4, -1);
+  scene.add(key);
+  shots.forEach((c, i) => {
+    const g = model(i);
+    scene.add(g);
+    // nền thẻ cũng tối, nên phần thân tối được làm sáng hơn trong trận
+    g.traverse((o) => {
+      const m = o instanceof THREE.Mesh && (o.material as THREE.MeshStandardMaterial);
+      if (m && m.color.getHex() === DARK) m.color.set(0x5367b8);
+    });
+    const box = new THREE.Box3().setFromObject(g);
+    // súng ngắn thì phóng to, nhưng vẫn thấy khẩu nào dài hơn
+    const size = box.getSize(new THREE.Vector3());
+    const ratio = c.width / c.height;
+    const wide = Math.max(size.z * 1.12, (size.y + 0.05) * 1.12 * ratio);
+    const high = wide / ratio;
+    const eye = new THREE.OrthographicCamera(-wide / 2, wide / 2, high / 2, -high / 2, 0.1, 9);
+    const mid = box.getCenter(new THREE.Vector3());
+    eye.position.set(-3, mid.y + 0.6, mid.z - 0.6);
+    eye.lookAt(mid);
+    renderer.setSize(c.width, c.height, false);
+    renderer.render(scene, eye);
+    c.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+    scene.remove(g);
+    scrap(g);
+  });
+  renderer.dispose();
+  renderer.forceContextLoss();
 }
 /** Trả bộ nhớ card đồ họa của một món không dùng nữa. */
 export const scrap = (g: THREE.Object3D) =>
@@ -74,7 +125,7 @@ export const scrap = (g: THREE.Object3D) =>
   });
 
 /** Bom đang bay: tự tính đường bay giống hệt máy chủ, nên chỉ cần biết ném từ đâu và lúc nào. */
-export function buildBombs(scene: THREE.Scene) {
+export function buildBombs(scene: THREE.Scene, map: () => San) {
   const ball = new THREE.IcosahedronGeometry(BOMB.r, 2);
   const belt = new THREE.TorusGeometry(BOMB.r, 0.028, 8, 20);
   const dark = mat(DARK);
@@ -102,7 +153,7 @@ export function buildBombs(scene: THREE.Scene) {
     tick(now: number) {
       for (const o of all.values()) {
         const age = Math.min(BOMB.fuse, now - o.at) / 1000;
-        for (; o.n < Math.round(age / FLY); o.n++) fly(o.b);
+        for (; o.n < Math.round(age / FLY); o.n++) map().fly(o.b);
         o.m.visible = true;
         o.m.position.set(o.b.p[0]!, o.b.p[1]!, o.b.p[2]!);
         const roll = Math.hypot(o.b.v[0]!, o.b.v[2]!);
@@ -144,10 +195,10 @@ export function buildGuide(scene: THREE.Scene) {
   return {
     hide: () => (group.visible = false),
     /** Vẽ đường bay nếu ném ngay lúc này; trả về chỗ bom sẽ nổ. */
-    show(eye: number[], d: [number, number]) {
+    show(eye: number[], d: [number, number], map: San) {
       const b = toss(eye, aim(...d));
       for (let i = 1; i <= steps; i++) {
-        fly(b);
+        map.fly(b);
         if (i % GAP) continue;
         // mấy chấm đầu nằm sát mặt nhân vật thì thu nhỏ cho khỏi vướng
         const k = Math.min(1, i / 16);
@@ -164,14 +215,14 @@ export function buildGuide(scene: THREE.Scene) {
   };
 }
 
-/** Hộp hồi máu ở các chỗ cố định. */
-export function buildPacks(scene: THREE.Scene, still: boolean) {
+/** Hộp hồi máu; mỗi bản đồ có số hộp bằng nhau, đổi bản đồ thì dời chỗ. */
+export function buildPacks(scene: THREE.Scene, still: boolean, list: number[][]) {
   const shell = new RoundedBoxGeometry(0.52, 0.42, 0.52, 3, 0.07);
   const bar = new THREE.BoxGeometry(0.3, 0.1, 0.54);
   const post = new THREE.BoxGeometry(0.1, 0.3, 0.54);
   const white = mat(0xc9d2ea);
   const green = light(0x12b866, 1);
-  const spots = PACKS.map(([x, z]) => {
+  const spots = list.map(() => {
     const m = new THREE.Group();
     m.add(new THREE.Mesh(shell, white));
     for (const ry of [0, Math.PI / 2])
@@ -180,14 +231,21 @@ export function buildPacks(scene: THREE.Scene, still: boolean) {
         o.rotation.y = ry;
         m.add(o);
       }
-    m.position.set(x!, 0.7, z!);
-    const ring = pool(GREEN, 1.3, x!, z!, 0.5);
+    const ring = pool(GREEN, 1.3, 0, 0, 0.5);
     ring.position.y += 0.01;
     scene.add(m, ring);
     return { m, ring };
   });
-  let back = PACKS.map(() => 0);
+  let back = list.map(() => 0);
+  const place = (at: number[][]) =>
+    at.forEach(([x, z], i) => {
+      const { m, ring } = spots[i]!;
+      m.position.set(x!, 0.7, z!);
+      ring.position.set(x!, ring.position.y, z!);
+    });
+  place(list);
   return {
+    place,
     set: (list: number[]) => (back = [...list]),
     take: (i: number, at: number) => (back[i] = at),
     /** `now` là giờ máy chủ; chưa vào trận thì coi như hộp nào cũng có. */

@@ -24,7 +24,8 @@ export class Avatar {
   /** Phần tóc riêng của từng kiểu. */
   private hairs: THREE.Group[] = [];
   private tag?: THREE.Sprite;
-  private item?: THREE.Group;
+  /** Món đang cầm trong tay. */
+  item?: THREE.Group;
 
   constructor(look: Look, shadow = true) {
     const mat = (c: number, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
@@ -184,13 +185,22 @@ export class Avatar {
   /**
    * Giơ món đang cầm về phía trước, ngước theo `pitch`; gọi sau walk và jump.
    * `swing` từ 0 đến 1 là chém ngang từ phải sang trái rồi về, bỏ trống là cầm súng hai tay.
+   * `load` từ 0 đến 1 là đang nạp đạn: đưa súng sang phải cho khỏi khuất sau đầu, tay trái xuống hông lấy băng mới rồi lắp vào.
    */
-  aim(pitch: number, swing?: number) {
+  aim(pitch: number, swing?: number, load?: number) {
     const [right, left] = this.arms;
     const wave = swing === undefined ? 0 : Math.sin(swing * Math.PI) * 1.8 - 0.8;
-    this.item?.rotation.set(-pitch, wave, 0, 'YXZ');
-    right!.rotation.set(-Math.PI / 2 - pitch, wave, 0, 'YXZ');
-    if (swing === undefined) left!.rotation.set(-1.42 - pitch, 0, -0.72);
+    const { smoothstep } = THREE.MathUtils;
+    const k = load ?? 0;
+    const tilt = smoothstep(k, 0, 0.14) * (1 - smoothstep(k, 0.86, 1));
+    const reach = smoothstep(k, 0.22, 0.36) * (1 - smoothstep(k, 0.48, 0.62));
+    // lắp xong thì kéo khóa nòng: súng giật nhẹ
+    const rack = Math.sin(smoothstep(k, 0.74, 0.86) * Math.PI) * 0.16;
+    const up = -pitch - tilt * 0.12 - rack;
+    this.item?.rotation.set(up, wave - tilt * 0.85, tilt * -0.35, 'YXZ');
+    right!.rotation.set(up - Math.PI / 2, wave - tilt * 0.85, 0, 'YXZ');
+    if (swing === undefined)
+      left!.rotation.set((-1.42 - pitch) * (1 - reach) - 0.25 * reach, 0, -0.72 + 0.6 * reach);
   }
   /** Mũi của món đang cầm, cách vai `far` mét, theo toạ độ của cảnh. */
   tip(to: THREE.Vector3, far: number) {

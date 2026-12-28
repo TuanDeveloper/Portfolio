@@ -39,6 +39,8 @@ export type News =
       score: Score[];
       /** Lúc từng hộp máu có lại, 0 là đang có. */
       packs: number[];
+      /** Số thứ tự trong MAPS. */
+      map: number;
     }
   | ({ t: 'vao' } & Face)
   | { t: 'roi'; id: number }
@@ -53,8 +55,16 @@ export type News =
   | { t: 'trung'; id: number; by: number; hp: number; how: How }
   | { t: 'ha'; id: number; by: number; back: number; how: How }
   | { t: 'diem'; score: Score[] }
-  | { t: 'tran'; phase: Phase; ends: number; now: number; score: Score[]; packs: number[] }
-  | { t: 'nap'; ms: number };
+  | {
+      t: 'tran';
+      phase: Phase;
+      ends: number;
+      now: number;
+      score: Score[];
+      packs: number[];
+      map: number;
+    }
+  | { t: 'nap'; id: number; ms: number };
 /** Vì sao thôi không nối nữa: đứng yên lâu, hết chỗ, mất mạng. */
 export type Lost = 'yen' | 'day' | 'mat';
 

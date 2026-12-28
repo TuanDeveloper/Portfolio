@@ -8,10 +8,12 @@
  *
  * Nhận {t:'chao'} khi vào được, {t:'n', at, list:[[id, x, y, z, ngang, dọc, máu, đang được che]]} 20 lần mỗi giây,
  * {t:'ve', p} khi bị kéo về chỗ cũ, và 'vao', 'roi', 'song', 'ban', 'trung', 'ha', 'diem', 'tran', 'nap', 'chem', 'bom', 'no', 'mau' theo diễn biến.
+ * Tin 'chao' và 'tran' có `map` là số thứ tự trong MAPS.
  * Bị đóng kết nối với mã 4000 là đứng yên quá lâu, 4003 là hết phòng.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { isLook, tidy } from './ten.js';
+import { MAPS } from './san.js';
 import { RULES, Tran } from './tran.js';
 
 /** Số phòng mở cùng lúc: chặn trên cho lượng máy chủ phải dùng. */
@@ -45,7 +47,12 @@ export class PhongGame extends DurableObject {
   /** id trong trận -> kết nối. */
   seats = new Map();
   timer = 0;
-  game = new Tran((m, id) => this.send(m, id));
+  /** Phòng ngủ dậy là quên hết, nên bốc thăm bản đồ đầu để người chơi một mình không gặp mãi một cái. */
+  game = new Tran(
+    (m, id) => this.send(m, id),
+    Math.random,
+    Math.floor(Math.random() * MAPS.length),
+  );
 
   fetch() {
     if (this.lines.size >= RULES.seats) return new Response('Đủ người', { status: 503 });

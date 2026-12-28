@@ -2,44 +2,39 @@
 import assert from 'node:assert/strict';
 import {
   aim,
-  blocked,
-  BLOCKS,
   BODY,
   BOMB,
   FAR,
   FLY,
-  fly,
   GUNS,
   HEAL,
   KNIFE,
-  LINKS,
+  LOW,
+  MAPS,
   MOVE,
-  NODES,
-  PACKS,
-  push,
   rayBody,
-  rayField,
   scatter,
-  SPAWNS,
   toss,
 } from './src/san.js';
 import { RULES, Tran } from './src/tran.js';
 
 const LOOK = [1, 2, 3, 0];
 const GUN = GUNS[0];
+const [MAP] = MAPS;
 const tests = [];
 const test = (name, run) => tests.push([name, run]);
 
 /** Một trận với đồng hồ giả, số ngẫu nhiên cố định; mặc định không có robot. */
 /** Điểm này nằm trong vật cản nào không. */
-const BLOCKED = (x, y, z) =>
-  BLOCKS.some((b) => y < b.h && Math.abs(x - b.x) < b.hw && Math.abs(z - b.z) < b.hd);
-function make(people = 2, bots = false) {
+const BLOCKED = (map, x, y, z) =>
+  map.blocks.some((b) => y < b.h && Math.abs(x - b.x) < b.hw && Math.abs(z - b.z) < b.hd);
+function make(people = 2, bots = false, map = 0) {
   const log = [];
   let s = 7;
   const g = new Tran(
     (m, id) => log.push({ ...m, to: id }),
     () => (s = (s * 16807) % 2147483647) / 2147483647,
+    map,
   );
   if (!bots) g.crowd = () => {};
   const w = { g, log, now: 1e6 };
@@ -56,28 +51,164 @@ function make(people = 2, bots = false) {
   return w;
 }
 
-test('bản đồ: chỗ hồi sinh và đường robot đều thông', () => {
-  for (const [x, z] of [...SPAWNS, ...NODES]) assert.ok(!blocked(x, z, BODY.r), `${x},${z}`);
-  const seen = new Set([0]);
-  for (const i of seen) LINKS[i].forEach((k) => seen.add(k));
-  assert.equal(seen.size, NODES.length);
-  LINKS.forEach((l, i) => l.forEach((k) => assert.ok(LINKS[k].includes(i))));
+test('bản đồ: chỗ hồi sinh, hộp máu và đường robot đều thông, trên mọi bản đồ', () => {
+  assert.equal(new Set(MAPS.map((m) => m.name)).size, 3);
+  for (const m of MAPS) {
+    for (const [x, z] of [...m.nodes, ...m.packs])
+      assert.ok(!m.blocked(x, z, BODY.r), `${m.name} ${x},${z}`);
+    const seen = new Set([0]);
+    for (const i of seen) m.links[i].forEach((k) => seen.add(k));
+    assert.equal(seen.size, m.nodes.length, m.name);
+    m.links.forEach((l, i) => l.forEach((k) => assert.ok(m.links[k].includes(i))));
+    assert.deepEqual([m.spawns.length, m.packs.length], [RULES.seats, 4]);
+  }
 });
 test('bản đồ: bị đẩy ra thì không còn kẹt', () => {
-  for (let x = -20; x <= 20; x += 0.37)
-    for (let z = -16; z <= 16; z += 0.37) {
-      const p = { x, z };
-      push(p);
-      assert.ok(!blocked(p.x, p.z, BODY.r - 0.01), `${x},${z} -> ${p.x},${p.z}`);
+  for (const m of MAPS)
+    for (let x = -24; x <= 24; x += 0.37)
+      for (let z = -17; z <= 17; z += 0.37)
+        for (const y of [0, 0.7, 1.1, 2.2]) {
+          const p = { x, y, z };
+          m.push(p);
+          assert.ok(!m.blocked(p.x, p.z, BODY.r - 0.01, y), `${m.name} ${x},${z} -> ${p.x},${p.z}`);
+        }
+});
+/** Đi bằng đúng cách của trình duyệt (walk trong main.ts), báo máy chủ 15 lần mỗi giây; trả về đường đã đi. */
+const run = (w, p, [dx, dz], secs, hop = () => true) => {
+  const { map } = w.g;
+  const c = { x: p.x, y: p.y, z: p.z };
+  const way = [];
+  let rise = 0;
+  let quiet = 0;
+  for (let t = 0; t < secs; t += 1 / 60) {
+    w.now += 1000 / 60;
+    c.x += dx * MOVE.speed * (1 / 60);
+    c.z += dz * MOVE.speed * (1 / 60);
+    map.push(c);
+    const floor = map.under(c.x, c.z, BODY.r, c.y);
+    let landed = false;
+    if (c.y > floor || rise > 0 || hop(t, c)) {
+      if (c.y <= floor && rise <= 0) rise = MOVE.jump;
+      rise -= MOVE.fall / 60;
+      c.y += rise / 60;
+      if (c.y <= floor) {
+        c.y = floor;
+        rise = 0;
+        landed = true;
+      }
     }
+    quiet += 1 / 60;
+    if (landed || quiet >= 1 / 15) {
+      quiet = 0;
+      w.g.move(p.id, [c.x, c.y, c.z, 0, 0], w.now);
+      way.push([p.x, p.y, p.z]);
+    }
+  }
+  return way;
+};
+test('nhảy: qua và đứng lên được mọi vật cản thấp, vật cao thì chặn, máy chủ không kéo về', () => {
+  for (const [i, m] of MAPS.entries())
+    for (const b of m.blocks)
+      for (const [dx, dz] of [
+        [1, 0],
+        [0, 1],
+      ]) {
+        const w = make(1, false, i);
+        const [a] = w.ps;
+        const from = (dx ? b.hw : b.hd) + 1.1;
+        const [x, z] = [b.x - dx * from, b.z - dz * from];
+        if (m.blocked(x, z, BODY.r)) continue;
+        w.put(a, x, z);
+        const way = run(w, a, [dx, dz], 1.2);
+        const over = way.some(([px, , pz]) => dx * (px - b.x) + dz * (pz - b.z) > 0);
+        const name = `${m.name} ${b.x},${b.z}`;
+        assert.equal(over, b.h < LOW, name);
+        assert.equal(w.of('ve').length, 0, name);
+      }
+});
+test('nhảy: đứng yên trên nóc được bao lâu cũng được, bước khỏi mép thì rơi xuống sàn', () => {
+  const w = make(1);
+  const [a] = w.ps;
+  // vật cản thấp ở (5, 4.5), rộng 2,4 sâu 1
+  w.put(a, 5, 2.9);
+  let up = false;
+  run(w, a, [0, 1], 0.27, () => !up && (up = true));
+  run(w, a, [0, 0], 3, () => false);
+  assert.ok(Math.abs(a.y - 1.1) < 1e-9, 'đứng trên nóc: ' + a.y);
+  run(w, a, [1, 0], 0.8, () => false);
+  assert.equal(a.y, 0);
+  assert.ok(a.x > 6.5);
+  assert.equal(w.of('ve').length, 0);
+  // từ trên nóc nhảy tiếp thì cao hơn, nhưng vật cao vẫn chặn
+  w.put(a, 5, 4.5);
+  Object.assign(a, { y: 1.1, base: 1.1 });
+  let first = true;
+  const way = run(w, a, [0, 0], 1.2, () => first && !(first = false));
+  assert.ok(Math.max(...way.map((p) => p[1])) > 2.4);
+  assert.equal(w.of('ve').length, 0);
+});
+test('nhảy: đi xuyên vật thấp, đứng lơ lửng, bay cao quá đều bị kéo về', () => {
+  const w = make(1);
+  const [a] = w.ps;
+  const back = (to, why) => {
+    const was = [a.x, a.z];
+    w.now += 1000;
+    w.g.move(a.id, [...to, 0, 0], w.now);
+    assert.deepEqual([a.x, a.z], was, why);
+  };
+  w.put(a, 5, 3.4);
+  back([5, 0, 4.5], 'vào trong vật thấp');
+  back([5, 0, 5.6], 'xuyên qua vật thấp');
+  back([5, 0.8, 5.6], 'nhảy chưa tới nóc');
+  w.put(a, -2.6, 0);
+  back([0, 1.6, 0], 'lên nóc vật cao');
+  back([-2.6, 1.8, 0.1], 'cao hơn sức nhảy');
+  w.put(a, -16, 0);
+  for (let i = 0; i < 40; i++) w.g.move(a.id, [-16, 1.1, 0, 0, 0], (w.now += 50));
+  assert.equal(a.y, 0, 'cao bằng nóc nhưng dưới chân không có gì thì rơi');
+  // đứng trên nóc rồi bước ra ngoài mà không rơi
+  w.put(a, 5, 4.5);
+  Object.assign(a, { y: 1.1, base: 1.1 });
+  let z = 4.5;
+  for (let i = 0; i < 60; i++) w.g.move(a.id, [5, 1.1, (z += 0.1), 0, 0], (w.now += 50));
+  assert.equal(a.y, 0, 'không đi bộ trên không được');
+});
+test('đổi bản đồ: mỗi trận một cái rồi xoay vòng, ai cũng hồi sinh đúng chỗ của bản đồ mới', () => {
+  const w = make(2, true);
+  w.ps.forEach((p) => (p.seen = Infinity));
+  assert.equal(w.g.no, 0);
+  for (const want of [1, 2, 0]) {
+    w.wait(RULES.play);
+    const rest = w.of('tran').at(-1);
+    assert.deepEqual([rest.phase, rest.map], ['nghi', (want + 2) % 3], 'lúc nghỉ vẫn bản đồ cũ');
+    w.wait(RULES.rest);
+    const next = w.of('tran').at(-1);
+    assert.deepEqual([next.phase, next.map, next.packs], ['dau', want, [0, 0, 0, 0]]);
+    for (const p of w.g.people.values())
+      assert.ok(!MAPS[want].blocked(p.x, p.z, BODY.r - 0.01), MAPS[want].name);
+  }
+  w.g.hello(w.ps[0], w.now);
+  assert.equal(w.of('chao').at(-1).map, 0);
+  // phòng trống rồi có người vào lại: sang bản đồ kế
+  w.ps.forEach((p) => w.g.leave(p.id, w.now));
+  w.g.join('Mới', LOOK, w.now);
+  assert.equal(w.g.no, 1);
+});
+test('hai phòng chơi hai bản đồ cùng lúc thì không lẫn nhau', () => {
+  const [a, b] = [make(1, false, 0), make(1, false, 1)];
+  assert.deepEqual([a.g.map.name, b.g.map.name], ['Sân đêm', 'Kho hàng']);
+  a.put(a.ps[0], -16, 0);
+  b.put(b.ps[0], -14, 0);
+  for (const w of [a, b]) w.g.move(w.ps[0].id, [-16, 0, 0.1, 0, 0], (w.now += 1000));
+  assert.deepEqual([a.ps[0].z, b.ps[0].z], [0.1, 0]);
 });
 test('đường đạn: tường chặn, vật thấp thì qua đầu, sàn và trần', () => {
   const eye = (x, z) => [x, BODY.eye, z];
-  assert.equal(rayField(eye(-16, 0), [1, 0, 0]), 6.5);
-  assert.equal(rayField(eye(5, 2), [0, 0, 1]), 12);
-  assert.equal(rayField([5, 0.5, 2], [0, 0, 1]), 2);
-  assert.equal(rayField(eye(-16, 0), [0, -1, 0]), BODY.eye);
-  assert.equal(rayField(eye(-16, 0), [0, 1, 0]), FAR);
+  assert.equal(MAP.ray(eye(-16, 0), [1, 0, 0]), 6.5);
+  assert.equal(MAP.ray(eye(5, 2), [0, 0, 1]), 12);
+  assert.equal(MAP.ray([5, 0.5, 2], [0, 0, 1]), 2);
+  assert.equal(MAP.ray(eye(-16, 0), [0, -1, 0]), BODY.eye);
+  assert.equal(MAP.ray(eye(-16, 0), [0, 1, 0]), FAR);
   assert.ok(Math.abs(rayBody([0, 1, 0], [0, 0, 1], [0, 0, 5]) - (5 - BODY.hit)) < 1e-9);
   assert.equal(rayBody([0, 1, 0], [0, 0, -1], [0, 0, 5]), null);
   assert.equal(rayBody([0, 1, 0], [0, 0, 1], [0.5, 0, 5]), null);
@@ -132,7 +263,7 @@ test('bắn dồn dập vẫn chỉ được đúng nhịp, hết đạn phải 
   for (; w.now < from + 2900; w.now += 10) w.g.fire(a.id, [0, 0], w.now, w.now);
   assert.equal(w.of('ban').length, GUN.clip);
   assert.equal(w.of('ban').at(-1).ammo, 0);
-  assert.equal(w.of('nap')[0].to, a.id);
+  assert.deepEqual([w.of('nap')[0].id, w.of('nap')[0].to], [a.id, undefined], 'cả phòng biết');
   w.now += GUN.load;
   w.g.fire(a.id, [0, 0], w.now, w.now);
   assert.equal(w.of('ban').length, GUN.clip + 1);
@@ -232,6 +363,7 @@ test('nhảy thì được, bay hay chui xuống sàn thì không', () => {
   } while (y);
   assert.ok(top > 0.8 && a.y === 0);
   assert.equal(w.of('ve').length, 0);
+  assert.ok(top > 1.2, 'cao hơn vật cản thấp');
   for (const bad of [3, -1]) {
     w.now += 500;
     w.g.move(a.id, [-16, bad, 0, 0, 0], w.now);
@@ -328,24 +460,31 @@ test('đứng yên một phút thì bị mời ra, nhúc nhích thì không', ()
   }
   assert.deepEqual(out, [a.id]);
 });
-test('robot: không đi xuyên vật cản, bắn trúng người vừa phải', () => {
-  const w = make(1, true);
-  const [a] = w.ps;
-  for (let i = 0; i < 20 * 170; i++) {
-    a.seen = w.now;
-    w.wait(50);
-    for (const p of w.g.people.values())
-      if (p.bot && p.hp > 0) assert.ok(!blocked(p.x, p.z, BODY.r - 0.01), `${p.x},${p.z}`);
+test('robot: không đi xuyên vật cản, bắn trúng người vừa phải, trên mọi bản đồ', () => {
+  for (const [i, m] of MAPS.entries()) {
+    const w = make(1, true, i);
+    const [a] = w.ps;
+    const been = new Set();
+    for (let n = 0; n < 20 * 170; n++) {
+      a.seen = w.now;
+      w.wait(50);
+      for (const p of w.g.people.values()) {
+        if (!p.bot || p.hp <= 0) continue;
+        assert.ok(!m.blocked(p.x, p.z, BODY.r - 0.01), `${m.name} ${p.x},${p.z}`);
+        been.add(p.to);
+      }
+    }
+    const hurt = w.of('trung').length;
+    const died = a.deaths;
+    assert.ok(
+      w.of('trung').every((k) => k.id === a.id),
+      'robot không bắn nhau',
+    );
+    assert.ok(hurt > 10, `${m.name}: robot có bắn trúng: ${hurt}`);
+    assert.ok(died < 25, `${m.name}: đứng yên cũng không chết liên tục: ${died}`);
+    assert.ok(been.size > m.nodes.length * 0.7, `${m.name}: robot đi nhiều nơi: ${been.size}`);
+    console.log(`  ${m.name}, đứng yên gần 3 phút: trúng ${hurt} phát, hạ ${died} lần`);
   }
-  const hurt = w.of('trung').length;
-  const died = a.deaths;
-  assert.ok(
-    w.of('trung').every((m) => m.id === a.id),
-    'robot không bắn nhau',
-  );
-  assert.ok(hurt > 10, 'robot có bắn trúng: ' + hurt);
-  assert.ok(died < 25, 'đứng yên cũng không chết liên tục: ' + died);
-  console.log(`  đứng yên gần 3 phút: trúng ${hurt} phát, hạ ${died} lần`);
 });
 
 test('súng: chọn lúc vào có ngay, đổi giữa chừng thì chờ hồi sinh, số lạ thành súng trường', () => {
@@ -447,17 +586,18 @@ test('dao và súng: đổi qua lại phải chờ, không ra đòn cùng lúc',
   assert.equal(b.hp, 25);
 });
 test('bom: bay không xuyên vật cản hay sân, từ mọi chỗ và mọi hướng', () => {
-  for (const [x, z] of NODES)
-    for (let yaw = -3; yaw < 3.2; yaw += 0.4)
-      for (const pitch of [-1.2, -0.3, 0.2, 1.2]) {
-        const b = toss([x, BODY.eye, z], aim(yaw, pitch));
-        for (let i = 0; i < BOMB.fuse / 1000 / FLY; i++) {
-          fly(b);
-          const [px, py, pz] = b.p;
-          assert.ok(py >= BOMB.r && Math.abs(px) < 18 && Math.abs(pz) < 14);
-          assert.ok(py > 3 || !BLOCKED(px, py, pz), `${b.p}`);
+  for (const m of MAPS)
+    for (const [x, z] of m.nodes)
+      for (let yaw = -3; yaw < 3.2; yaw += 0.4)
+        for (const pitch of [-1.2, -0.3, 0.2, 1.2]) {
+          const b = toss([x, BODY.eye, z], aim(yaw, pitch));
+          for (let i = 0; i < BOMB.fuse / 1000 / FLY; i++) {
+            m.fly(b);
+            const [px, py, pz] = b.p;
+            assert.ok(py >= BOMB.r && Math.abs(px) < m.size.x && Math.abs(pz) < m.size.z);
+            assert.ok(!BLOCKED(m, px, py, pz), `${m.name} ${b.p}`);
+          }
         }
-      }
 });
 test('bom: nổ đúng giờ, gần nặng xa nhẹ, tường chặn, dính cả người ném', () => {
   const w = make(5);
@@ -514,11 +654,10 @@ test('bom: người ném đã rời phòng hay trận đã hết đều không h
   w.wait(3000);
   assert.equal(w.of('no').length, 1, 'hết trận thì bom biến mất');
 });
-test('hộp máu: chỗ đặt thông, chỉ nhặt khi bị thương và đứng sát, chờ mới có lại', () => {
-  for (const [x, z] of PACKS) assert.ok(!blocked(x, z, BODY.r));
+test('hộp máu: chỉ nhặt khi bị thương và đứng sát, chờ mới có lại', () => {
   const w = make();
   const [a, b] = w.ps;
-  const [x, z] = PACKS[0];
+  const [x, z] = MAP.packs[0];
   w.put(b, 16, 12);
   w.put(a, x, z);
   w.wait(100);
@@ -598,6 +737,7 @@ const open = async (hello = { t: 'vao', name: 'Bảo An', look: LOOK }) => {
 const a = await open();
 const hi = await a.until((m) => m.t === 'chao');
 assert.equal(hi.people.length, 4);
+assert.ok(MAPS[hi.map], 'tin chào có bản đồ');
 assert.equal(hi.people.find((p) => p.id === hi.me).name, 'Bảo An');
 const b = await open({ t: 'vao', name: 'web.com', look: LOOK });
 const hiB = await b.until((m) => m.t === 'chao');

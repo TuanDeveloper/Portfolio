@@ -57,6 +57,22 @@
   filter: drop-shadow(0 0 0 #ff5a2e) drop-shadow(0 0 2px #ff5a2e);
 }
 
+/* vòng tiến độ nạp đạn, chạy theo chiều kim đồng hồ */
+#reload {
+  top: 50%;
+  left: 50%;
+  width: 3.6rem;
+  height: 3.6rem;
+  translate: -50% -50%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(#ffc14f var(--k, 0turn), rgb(255 255 255 / 0.22) 0);
+  mask: radial-gradient(closest-side, transparent 84%, #000 86%);
+}
+#reload[hidden] {
+  display: none;
+}
+
 /* ống ngắm: tối dần quanh vòng tròn giữa màn hình */
 #scope {
   position: absolute;
@@ -427,6 +443,12 @@
   inset: 0;
   opacity: 0;
   cursor: pointer;
+}
+#guns canvas {
+  width: 100%;
+  max-width: 11.5rem;
+  height: auto;
+  margin: 0.1rem 0 0.25rem;
 }
 #guns span {
   color: var(--soft);

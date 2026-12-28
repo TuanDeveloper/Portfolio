@@ -8,23 +8,17 @@
  */
 import {
   aim,
-  blocked,
   BODY,
   BOMB,
-  clear,
   FLY,
-  fly,
   GUNS,
   HEAL,
   KNIFE,
-  LINKS,
+  LOW,
+  MAPS,
   MOVE,
-  NODES,
-  PACKS,
   rayBody,
-  rayField,
   scatter,
-  SPAWNS,
   SWAP,
   toss,
 } from './san.js';
@@ -48,7 +42,8 @@ const BACK = 400;
 const SLACK = 1.15;
 const BURST = 4;
 const HOP = MOVE.jump ** 2 / (2 * MOVE.fall);
-const AIR = (2 * MOVE.jump) / MOVE.fall;
+/** Bay lâu nhất có thể: nhảy từ nóc vật cản thấp xuống sàn (giây). */
+const AIR = (MOVE.jump + Math.sqrt(MOVE.jump ** 2 + 2 * MOVE.fall * LOW)) / MOVE.fall;
 /** Robot: chậm hơn và bắn yếu hơn người. */
 const BOT = {
   speed: 3.4,
@@ -62,13 +57,13 @@ const BOT = {
 const num = (v, max) => Number.isFinite(v) && Math.abs(v) <= max;
 /** Giờ của khung hình người chơi đang nhìn, lùi tối đa BACK. */
 const seenAt = (at, now) => (Number.isFinite(at) ? Math.min(now, Math.max(now - BACK, at)) : now);
-/** Từ a nhìn thẳng tới b có vướng gì không. */
-function seen(a, b) {
+/** Trên bản đồ này, từ a nhìn thẳng tới b có thông không. */
+function seen(map, a, b) {
   const v = b.map((k, i) => k - a[i]);
   const d = Math.hypot(...v);
   return (
     d < 0.01 ||
-    rayField(
+    map.ray(
       a,
       v.map((k) => k / d),
       d,
@@ -88,18 +83,24 @@ export class Tran {
   next = 1;
   /** Bom đang bay, và lúc từng hộp máu có lại (0 là đang có). */
   bombs = [];
-  packs = PACKS.map(() => 0);
+  packs = [];
 
-  constructor(out, random = Math.random) {
+  /** `first` là số thứ tự bản đồ của trận đầu tiên, các trận sau lần lượt theo MAPS. */
+  constructor(out, random = Math.random, first = 0) {
     this.out = out;
     this.random = random;
+    this.no = (first + MAPS.length - 1) % MAPS.length;
+    this.clean();
+  }
+  get map() {
+    return MAPS[this.no];
   }
 
   get humans() {
     return [...this.people.values()].filter((p) => !p.bot).length;
   }
   face = ({ id, name, look, bot, gun }) => ({ id, name, look, bot, gun });
-  clock = (now) => ({ phase: this.phase, ends: this.ends, now, packs: this.packs });
+  clock = (now) => ({ phase: this.phase, ends: this.ends, now, packs: this.packs, map: this.no });
   score = () =>
     [...this.people.values()]
       .map(({ id, kills, deaths }) => ({ id, kills, deaths }))
@@ -113,7 +114,7 @@ export class Tran {
       this.phase = 'dau';
       this.ends = now + RULES.play;
       this.last = now;
-      this.clean();
+      this.go();
     }
     const p = this.add(name, look, false, now, gunNo(gun));
     this.crowd(now);
@@ -136,7 +137,12 @@ export class Tran {
   /** Dọn bom và bày lại hộp máu. */
   clean() {
     this.bombs = [];
-    this.packs.fill(0);
+    this.packs = this.map.packs.map(() => 0);
+  }
+  /** Sang bản đồ kế tiếp. */
+  go() {
+    this.no = (this.no + 1) % MAPS.length;
+    this.clean();
   }
   /** Chọn súng: có tác dụng từ lần hồi sinh sau. */
   pick(id, gun) {
@@ -174,9 +180,9 @@ export class Tran {
   spawn(p, now) {
     const others = [...this.people.values()].filter((o) => o !== p && o.hp > 0);
     const far = ([x, z]) => Math.min(99, ...others.map((o) => Math.hypot(o.x - x, o.z - z)));
-    const [x, z] = SPAWNS.map((s) => [far(s), this.random(), s]).sort(
-      (a, b) => b[0] - a[0] || a[1] - b[1],
-    )[0][2];
+    const [x, z] = this.map.spawns
+      .map((s) => [far(s), this.random(), s])
+      .sort((a, b) => b[0] - a[0] || a[1] - b[1])[0][2];
     Object.assign(p, {
       x,
       y: 0,
@@ -196,7 +202,9 @@ export class Tran {
       // quãng đường còn được đi, cộng dần theo thời gian
       run: 0,
       moved: now,
+      // lúc rời mặt đứng (0 là đang đứng) và độ cao của mặt đứng gần nhất
       air: 0,
+      base: 0,
       told: 0,
       trail: [],
       // robot: điểm đang tới, điểm vừa rời, mục tiêu và lúc nhìn thấy
@@ -226,20 +234,22 @@ export class Tran {
     p.run = Math.min(BURST, p.run + ((now - p.moved) / 1000) * MOVE.speed * SLACK);
     p.moved = now;
     const d = Math.hypot(x - p.x, z - p.z);
-    const up = y > 0.02;
+    const floor = this.map.under(x, z, BODY.r + 0.05, y + 0.05);
+    const up = y > floor + 0.05;
     const long = up && p.air && now - p.air > AIR * 1000 + 350;
     if (
       d > p.run + 0.05 ||
       y < -0.02 ||
-      y > HOP + 0.1 ||
+      y > p.base + HOP + 0.1 ||
       long ||
-      blocked(x, z, BODY.r - 0.07) ||
-      !clear([p.x, p.z], [x, z], 0.1)
+      // nới độ cao một chút, vì tin tới theo từng nhịp chứ không đúng lúc chân chạm mép
+      this.map.blocked(x, z, BODY.r - 0.07, y + 0.1) ||
+      !this.map.clear([p.x, p.z], [x, z], 0.1, Math.max(p.y, y) + 0.1)
     ) {
       // vẫn nhận hướng nhìn, chỉ không nhận chỗ đứng
       p.yaw = yaw;
       p.pitch = pitch;
-      if (long) p.y = 0;
+      if (long) p.y = this.map.under(p.x, p.z, BODY.r, p.y);
       if (now - p.told > 150) {
         p.told = now;
         this.out({ t: 've', p: this.place(p) }, id);
@@ -250,6 +260,7 @@ export class Tran {
       p.seen = now;
     p.run -= d;
     p.air = up ? p.air || now : 0;
+    if (!up) p.base = floor;
     Object.assign(p, { x, y: Math.max(0, y), z, yaw, pitch });
   }
 
@@ -262,7 +273,7 @@ export class Tran {
   load(p, now) {
     const { load } = GUNS[p.gun];
     p.load = now + load;
-    this.out({ t: 'nap', ms: load }, p.id);
+    this.out({ t: 'nap', id: p.id, ms: load });
   }
 
   /** Người này có đang ra đòn được không, và hướng gửi lên có hợp lệ không. */
@@ -291,7 +302,7 @@ export class Tran {
       const turn = Math.atan2(x, z) - d[0];
       if (far > near || Math.abs(w[1] - p.y) > 1.5) continue;
       if (far > 0.3 && Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > KNIFE.wide) continue;
-      if (!seen(eye, [w[0], w[1] + 1, w[2]])) continue;
+      if (!seen(this.map, eye, [w[0], w[1] + 1, w[2]])) continue;
       [near, hit] = [far, q];
     }
     this.out({ t: 'chem', id, hit: hit?.id ?? 0 });
@@ -309,7 +320,7 @@ export class Tran {
     const eye = [cm(p.x), cm(p.y + BODY.eye), cm(p.z)];
     const way = [cm(d[0]), cm(d[1])];
     const b = toss(eye, aim(...way));
-    for (let i = 0; i < Math.round(BOMB.fuse / 1000 / FLY); i++) fly(b);
+    for (let i = 0; i < Math.round(BOMB.fuse / 1000 / FLY); i++) this.map.fly(b);
     const n = this.next++;
     this.bombs.push({ n, by: id, p: b.p.map(cm), at: now + BOMB.fuse });
     this.out({ t: 'bom', n, id, p: eye, d: way, at: now, left: p.bombs });
@@ -324,7 +335,7 @@ export class Tran {
       const flat = Math.max(0, Math.hypot(q.x - b.p[0], q.z - b.p[2]) - BODY.hit);
       const far = Math.hypot(flat, high - b.p[1]);
       if (far >= BOMB.wide) continue;
-      if (![0.4, 1, 1.7].some((h) => seen(o, [q.x, q.y + h, q.z]))) continue;
+      if (![0.4, 1, 1.7].some((h) => seen(this.map, o, [q.x, q.y + h, q.z]))) continue;
       this.wound(q, b.by, Math.round(BOMB.hurt * (1 - (0.8 * far) / BOMB.wide)), now, 'bom');
     }
   }
@@ -358,7 +369,7 @@ export class Tran {
     const hurt = new Map();
     const rays = ways.map(([yaw, pitch]) => {
       const d = aim(yaw, pitch);
-      let far = rayField(o, d, gun.far);
+      let far = this.map.ray(o, d, gun.far);
       let hit = null;
       for (const q of this.people.values()) {
         if (q === p || q.hp <= 0 || (p.bot && q.bot)) continue;
@@ -425,7 +436,7 @@ export class Tran {
   /** Đứng lên hộp máu khi đang bị thương thì được hồi. */
   heal(p, now) {
     if (p.bot || p.hp <= 0 || p.hp >= RULES.hp) return;
-    const i = PACKS.findIndex(
+    const i = this.map.packs.findIndex(
       ([x, z], k) => now >= this.packs[k] && Math.hypot(p.x - x, p.z - z) < HEAL.near,
     );
     if (i < 0) return;
@@ -438,7 +449,8 @@ export class Tran {
     const over = this.phase === 'dau';
     this.phase = over ? 'nghi' : 'dau';
     this.ends = now + (over ? RULES.rest : RULES.play);
-    this.clean();
+    if (over) this.clean();
+    else this.go();
     this.out({ t: 'tran', ...this.clock(now), score: this.score() });
     if (over) return;
     for (const p of this.people.values()) Object.assign(p, { kills: 0, deaths: 0, hp: 0 });
@@ -458,7 +470,7 @@ export class Tran {
       const d = Math.hypot(...v);
       if (d < 0.01 || d >= near) continue;
       if (
-        rayField(
+        this.map.ray(
           eye,
           v.map((k) => k / d),
         ) < d
@@ -481,12 +493,12 @@ export class Tran {
     }
     if (p.to < 0) p.to = this.nearest(p);
     if (p.to < 0) return;
-    const [x, z] = NODES[p.to];
+    const [x, z] = this.map.nodes[p.to];
     const d = Math.hypot(x - p.x, z - p.z);
     const step = BOT.speed * (prey ? 0.5 : 1) * dt;
     if (d <= step) {
       [p.x, p.z] = [x, z];
-      const ways = LINKS[p.to].filter((k) => k !== p.from);
+      const ways = this.map.links[p.to].filter((k) => k !== p.from);
       p.from = p.to;
       p.to = ways[Math.floor(this.random() * ways.length)] ?? p.from;
       return;
@@ -498,9 +510,9 @@ export class Tran {
   nearest(p) {
     let best = -1;
     let bd = Infinity;
-    NODES.forEach(([x, z], i) => {
+    this.map.nodes.forEach(([x, z], i) => {
       const d = Math.hypot(x - p.x, z - p.z);
-      if (d < bd && clear([p.x, p.z], [x, z], BODY.r)) [bd, best] = [d, i];
+      if (d < bd && this.map.clear([p.x, p.z], [x, z], BODY.r)) [bd, best] = [d, i];
     });
     return best;
   }

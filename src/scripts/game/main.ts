@@ -10,22 +10,22 @@ import {
   BOMB,
   GUNS,
   KNIFE,
+  MAPS,
   MOVE,
-  push,
   rayBody,
-  rayField,
   scatter,
   SWAP,
 } from '../../../khach/src/san.js';
 import { load as guest } from '../nha/guest';
 import { loadFont } from '../nha/kit';
-import { buildArena, DUSK } from './arena';
+import { buildArena } from './arena';
+import type { Arena, San } from './arena';
 import { buildControls } from './controls';
 import { buildEffects, buildSound } from './effects';
 import { connect } from './net';
 import type { Line, Lost, News, Score, Spot } from './net';
 import { buildCrowd } from './players';
-import { buildBombs, buildGuide, buildPacks } from './weapons';
+import { buildBombs, buildGuide, buildPacks, portraits } from './weapons';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const host = el('game');
@@ -60,16 +60,44 @@ async function boot() {
   host.prepend(canvas);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x0b1238).multiply(new THREE.Color(DUSK));
-  scene.fog = new THREE.Fog(0x1a2150, 26, 75);
   const camera = new THREE.PerspectiveCamera(62, 1, 0.08, 120);
-  scene.add(buildArena(!low));
+  /** Bản đồ đang chơi, và bản đồ dựng sẵn cho trận sau. */
+  let arena = buildArena(0, !low);
+  let spare: Arena | null = null;
+  let map: San = arena.map;
+  arena.dress(scene);
+  scene.add(arena.group);
   const fx = buildEffects(scene);
   const sound = buildSound();
-  const crowd = buildCrowd(scene, !low);
-  const bombs = buildBombs(scene);
+  const crowd = buildCrowd(
+    scene,
+    !low,
+    (at, n) => fx.drop(at, n),
+    () => map,
+  );
+  const bombs = buildBombs(scene, () => map);
   const guide = buildGuide(scene);
-  const packs = buildPacks(scene, still);
+  const packs = buildPacks(scene, still, map.packs);
+  /** Dựng sẵn bản đồ `no` lúc nghỉ giữa trận để khi vào trận không khựng. */
+  const prepare = async (no: number) => {
+    if (spare?.no === no || arena.no === no) return;
+    spare?.free();
+    const next = (spare = buildArena(no, !low));
+    await renderer.compileAsync(next.group, camera, scene).catch(() => {});
+  };
+  const travel = (no: number) => {
+    if (arena.no === no) return;
+    if (spare?.no !== no) void prepare(no);
+    scene.remove(arena.group);
+    arena.free();
+    arena = spare!;
+    spare = null;
+    map = arena.map;
+    scene.add(arena.group);
+    arena.dress(scene);
+    packs.place(map.packs);
+    fx.clean();
+  };
 
   const composer = new EffectComposer(
     renderer,
@@ -138,6 +166,7 @@ async function boot() {
   const blast = new THREE.Vector3();
   /** Giờ của trang lúc nạp xong, và lúc được bắn viên kế. */
   let loaded = 0;
+  let loading = 1;
   let next = 0;
   /** Đã xin máy chủ nạp đạn lúc nào, để không xin dồn dập. */
   let asked = 0;
@@ -170,7 +199,7 @@ async function boot() {
     put(
       el('rank'),
       resting
-        ? 'Sắp vào trận mới'
+        ? `Sắp tới: ${MAPS[(arena.no + 1) % MAPS.length]!.name}`
         : i < 0
           ? ''
           : `Hạng ${i + 1}/${score.length} · Hạ ${score[i]!.kills}`,
@@ -372,11 +401,36 @@ async function boot() {
   };
   /** Nghe to nhỏ theo khoảng cách, 0 đến 1. */
   const hearing = (at: THREE.Vector3) => Math.max(0, 1 - at.distanceTo(pos) / 26);
+  /** Máu bắn ra từ chỗ trúng, theo hướng từ người ra đòn (hoặc quả bom) tới người trúng. */
+  const wound = new THREE.Vector3();
+  const way = new THREE.Vector3();
+  function wounded(m: Extract<News, { t: 'trung' }>) {
+    const q = crowd.all.get(m.id);
+    if (!q) return;
+    const by = crowd.all.get(m.by);
+    const at = m.id === id ? pos : q.body.root.position;
+    const src = m.how === 'bom' ? blast : m.by === id ? pos : by?.body.root.position;
+    way.set(0, 0, 0);
+    if (src) way.subVectors(at, src).setY(0);
+    const far = way.length();
+    way.normalize();
+    // súng: độ cao chỗ trúng suy ra từ góc ngắm; dao và bom thì lấy giữa ngực
+    const pitch = m.by === id ? c.pitch : (by?.pitch ?? 0);
+    const high = m.how === 'sung' && src ? src.y + BODY.eye + Math.tan(pitch) * far - at.y : 1.15;
+    wound.copy(at).addScaledVector(way, -0.25);
+    wound.y += THREE.MathUtils.clamp(high, 0.4, 1.7);
+    const big = m.id === id ? 0.5 : THREE.MathUtils.clamp(0.9 + wound.distanceTo(pos) / 14, 1, 2.2);
+    fx.bleed(wound, way, Math.max(10, q.hp - m.hp), big);
+    q.hp = m.hp;
+    if (!still) q.jolt = 1;
+  }
+
   function hear(m: News) {
     switch (m.t) {
       case 'chao':
         crowd.clear();
         bombs.clear();
+        travel(m.map);
         packs.set(m.packs);
         id = m.me;
         joined = true;
@@ -389,7 +443,7 @@ async function boot() {
         reborn(m.p, m.people.find((f) => f.id === id)!.gun);
         paintScore();
         paintBoard();
-        shout('Bắn hạ nhiều nhất trong 3 phút là thắng', 3);
+        shout(`${map.name}. Bắn hạ nhiều nhất là thắng`, 3);
         break;
       case 'vao':
         crowd.add(m, false);
@@ -466,6 +520,7 @@ async function boot() {
         sound.heal();
         break;
       case 'trung':
+        wounded(m);
         if (m.by === id && m.id !== id) {
           flashHit();
           sound.hit();
@@ -511,16 +566,28 @@ async function boot() {
         resting = m.phase === 'nghi';
         score = m.score;
         bombs.clear();
+        travel(m.map);
         packs.set(m.packs);
         paintScore();
         paintBoard();
-        if (resting) sound.win();
-        else shout('Trận mới bắt đầu');
+        if (resting) {
+          sound.win();
+          setTimeout(() => void prepare((m.map + 1) % MAPS.length), 1500);
+        } else shout(`Trận mới: ${map.name}`);
         break;
-      case 'nap':
+      case 'nap': {
+        const o = crowd.all.get(m.id);
+        if (!o) break;
+        crowd.reload(o, m.ms);
+        if (m.id !== id) {
+          sound.load(o.gun, m.ms, hearing(o.body.root.position) * 0.6);
+          break;
+        }
+        loading = m.ms;
         loaded = performance.now() + m.ms;
         paintAmmo();
-        sound.load();
+        sound.load(gun, m.ms);
+      }
     }
   }
 
@@ -547,15 +614,18 @@ async function boot() {
       left -= s;
       pos.x += (z * sin - x * cos) * MOVE.speed * s;
       pos.z += (z * cos + x * sin) * MOVE.speed * s;
-      push(pos);
+      map.push(pos);
       ground += s;
-      if (pos.y > 0 || rise > 0 || (c.hop && ground > REST)) {
-        if (pos.y <= 0 && rise <= 0) rise = MOVE.jump;
+      // mặt đứng dưới chân: sàn hoặc nóc vật cản thấp
+      const floor = map.under(pos.x, pos.z, BODY.r, pos.y);
+      if (pos.y > floor || rise > 0 || (c.hop && ground > REST)) {
+        if (pos.y <= floor && rise <= 0) rise = MOVE.jump;
         rise -= MOVE.fall * s;
         pos.y += rise * s;
         ground = 0;
-        if (pos.y <= 0) {
-          pos.y = rise = 0;
+        if (pos.y <= floor) {
+          pos.y = floor;
+          rise = 0;
           // báo ngay lúc chạm đất, để máy chủ không tưởng là đang bay
           tell();
         }
@@ -576,11 +646,11 @@ async function boot() {
     // phóng to thì máy quay nhập vào mắt nhân vật
     const side =
       (1 - near) *
-      Math.max(0, Math.min(camera.aspect < 1 ? 0.5 : 0.85, rayField(head, right, 1.1) - 0.2));
+      Math.max(0, Math.min(camera.aspect < 1 ? 0.5 : 0.85, map.ray(head, right, 1.1) - 0.2));
     shoulder.set(head[0] + right[0] * side, head[1], head[2] + right[2] * side);
     const s = shoulder.toArray();
     const behind: [number, number, number] = [-d[0], -d[1], -d[2]];
-    const far = (1 - near) * Math.max(0, Math.min(3.5, rayField(s, behind, 4) - 0.25));
+    const far = (1 - near) * Math.max(0, Math.min(3.5, map.ray(s, behind, 4) - 0.25));
     camera.position.set(s[0] - d[0] * far, s[1] - d[1] * far, s[2] - d[2] * far);
     mark.set(s[0] + d[0], s[1] + d[1], s[2] + d[2]);
     camera.lookAt(mark);
@@ -589,7 +659,7 @@ async function boot() {
       camera.position.y += (Math.random() - 0.5) * shake * 0.16;
     }
     // chỗ tâm ngắm đang chỉ vào
-    let t = rayField(s, d);
+    let t = map.ray(s, d);
     for (const o of crowd.all.values()) {
       if (o.id === id || o.hp <= 0 || !o.way.length) continue;
       t = rayBody(s, d, o.body.root.position.toArray(), t) ?? t;
@@ -620,7 +690,7 @@ async function boot() {
     const eye: [number, number, number] = [pos.x, pos.y + BODY.eye, pos.z];
     for (const [x, y] of ways) {
       const d = aim(s.yaw + x!, s.pitch + y!);
-      let far = rayField(eye, d, g.far);
+      let far = map.ray(eye, d, g.far);
       for (const o of crowd.all.values())
         if (o.id !== id && o.hp > 0 && o.way.length)
           far = rayBody(eye, d, o.body.root.position.toArray(), far) ?? far;
@@ -652,7 +722,7 @@ async function boot() {
   };
 
   const step = (dt: number, now: number) => {
-    fx.tick(dt);
+    fx.tick(dt, map);
     shake = Math.max(0, shake - dt * 2.5);
     packs.tick(line && joined ? line.now() : now);
     if (say.textContent && !back && now > sayEnd) put(say, '');
@@ -698,13 +768,21 @@ async function boot() {
       // làm tròn giống máy chủ để chỗ ngắm đúng là chỗ nổ
       const cm = (v: number) => Math.round(v * 100) / 100;
       const s = sight();
-      landing = guide.show([cm(pos.x), cm(pos.y + BODY.eye), cm(pos.z)], [cm(s.yaw), cm(s.pitch)]);
+      landing = guide.show(
+        [cm(pos.x), cm(pos.y + BODY.eye), cm(pos.z)],
+        [cm(s.yaw), cm(s.pitch)],
+        map,
+      );
     }
     el('cross').hidden = !!back;
+    // vòng tiến độ quanh tâm ngắm
+    const ring = el('reload');
+    ring.hidden = !loaded || !!back || blade;
+    if (!ring.hidden) ring.style.setProperty('--k', `${1 - (loaded - now) / loading}turn`);
     if (!back) {
       const s = sight();
       const d = aim(s.yaw, s.pitch);
-      const clear = rayField([pos.x, pos.y + BODY.eye, pos.z], d) > s.far - 0.4;
+      const clear = map.ray([pos.x, pos.y + BODY.eye, pos.z], d) > s.far - 0.4;
       el('cross').classList.toggle('stuck', !clear);
       if (blade) {
         if (c.fire) stab(now);
@@ -748,10 +826,15 @@ async function boot() {
     floorAt = now;
   };
   await renderer.compileAsync(scene, camera).catch(() => {});
+  try {
+    portraits(document.querySelectorAll<HTMLCanvasElement>('#guns canvas'));
+  } catch {
+    // máy không mở thêm được cảnh 3D nhỏ: thẻ súng vẫn còn tên và mô tả
+  }
   renderer.setAnimationLoop(frame);
   menu(
     'Phòng game',
-    `Bắn súng laser, ai cũng là đối thủ, mỗi trận 3 phút. ${
+    `Bắn súng laser, ai cũng là đối thủ, mỗi trận 3 phút rồi đổi map. ${
       me.name
         ? `Bạn vào trận với tên ${me.name}.`
         : 'Bạn chưa ghi tên nên mọi người sẽ thấy tên Khách.'
@@ -784,6 +867,7 @@ async function boot() {
             score,
             loaded,
             speed,
+            map: arena.no,
             fps: host.dataset.fps,
           };
         },

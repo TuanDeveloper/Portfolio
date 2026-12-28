@@ -1,8 +1,10 @@
 /** Tia laser, tia lửa và âm thanh của phòng game. Âm thanh tạo bằng Web Audio nên không phải tải file nào. */
 import * as THREE from 'three';
-import { BOMB } from '../../../khach/src/san.js';
+import { BOMB, MOVE } from '../../../khach/src/san.js';
 import { haloMap } from '../nha/kit';
 import { beam as glass } from '../nha/scifi';
+import type { San } from './arena';
+import { GLOW } from './weapons';
 
 export function buildEffects(scene: THREE.Scene) {
   // ---------- tia laser ----------
@@ -65,7 +67,66 @@ export function buildEffects(scene: THREE.Scene) {
     return { m, life: 0 };
   });
   let nextCut = 0;
+  // ---------- máu: giọt bay theo hướng đạn, chạm sàn thì bẹt ra thành vệt rồi tan ----------
+  const DROPS = 260;
+  const STAIN = 5;
+  const blood = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(1, 12, 8),
+    new THREE.MeshBasicMaterial(),
+    DROPS,
+  );
+  const reds = [0xa80612, 0x7d040d, 0xc80c1a].map((c) => new THREE.Color(c));
+  const drops = Array.from({ length: DROPS }, (_, i) => {
+    blood.setColorAt(i, reds[i % reds.length]!);
+    return { p: new THREE.Vector3(), v: new THREE.Vector3(), size: 0, life: 0, down: false };
+  });
+  blood.frustumCulled = false;
+  scene.add(blood);
+  const spot = new THREE.Matrix4();
+  let nextDrop = 0;
+  // ---------- băng đạn cũ: rơi xuống, nảy một cái rồi nằm lại một lúc ----------
+  const shape = new THREE.BoxGeometry(0.07, 0.2, 0.11);
+  const mags = Array.from({ length: 10 }, () => {
+    const m = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: 0x1a2350 }));
+    m.visible = false;
+    scene.add(m);
+    return { m, v: new THREE.Vector3(), life: 0 };
+  });
+  let nextMag = 0;
   return {
+    /** Dọn máu và băng đạn cũ khi sang bản đồ khác. */
+    clean() {
+      for (const d of drops) d.life = 0;
+      for (const g of mags) g.life = 0;
+    },
+    drop(at: THREE.Vector3, gun: number) {
+      const g = mags[nextMag++ % mags.length]!;
+      g.m.position.copy(at);
+      g.m.rotation.set(0, Math.random() * 6, 0.3);
+      g.m.material.emissive.set(GLOW[gun]!).multiplyScalar(0.35);
+      g.v.set(Math.random() - 0.5, 0.4, Math.random() - 0.5);
+      g.m.visible = true;
+      g.life = 4;
+    },
+    /**
+     * Máu bắn ra ở `at`; `way` là hướng đạn trên mặt sàn, `hurt` là số máu mất: đau hơn thì phun nhiều hơn.
+     * `big` phóng to giọt: người trúng ở xa thì to hơn cho dễ thấy, chính mình thì nhỏ cho khỏi che mắt.
+     */
+    bleed(at: THREE.Vector3, way: THREE.Vector3, hurt: number, big: number) {
+      const count = Math.round(10 + Math.min(80, hurt) * 0.35);
+      for (let i = 0; i < count; i++) {
+        const d = drops[nextDrop++ % DROPS]!;
+        d.p.copy(at);
+        // phần lớn văng ra sau lưng, một ít bắn ngược về phía người bắn cho dễ thấy
+        d.v.randomDirection().multiplyScalar(2);
+        d.v.addScaledVector(way, (i % 3 ? 1 : -0.7) * (1 + Math.random() * 2.6));
+        d.v.y += 1.2 + Math.random() * 1.8;
+        d.size = (0.025 + Math.random() ** 2 * 0.06) * big;
+        d.life = STAIN;
+        d.down = false;
+      }
+      dot(at, 0xff1a28, 1.3 * big, 0.22);
+    },
     /** Người đứng ở `at`, nhìn theo hướng `yaw`. */
     slash(at: THREE.Vector3, yaw: number) {
       const s = cuts[nextCut++ % cuts.length]!;
@@ -98,7 +159,39 @@ export function buildEffects(scene: THREE.Scene) {
       dot(at, color, 3.2, 0.3);
       for (let i = 0; i < 16; i++) dot(at, i % 3 ? color : 0xffffff, 0.4, 0.7, 4.5);
     },
-    tick(dt: number) {
+    tick(dt: number, map: San) {
+      for (const g of mags) {
+        if (!g.m.visible) continue;
+        g.life -= dt;
+        g.m.visible = g.life > 0;
+        g.m.scale.setScalar(Math.min(1, Math.max(0.01, g.life * 2)));
+        const { position: p, rotation: r } = g.m;
+        const low = map.under(p.x, p.z, 0, p.y) + 0.05;
+        if (p.y <= low && Math.abs(g.v.y) < 0.6) continue;
+        g.v.y -= MOVE.fall * dt;
+        p.addScaledVector(g.v, dt);
+        r.z = Math.min(Math.PI / 2, r.z + dt * 5);
+        if (p.y > low) continue;
+        p.y = low;
+        g.v.multiplyScalar(0.35).setY(Math.abs(g.v.y));
+        r.z = Math.PI / 2;
+      }
+      drops.forEach((d, i) => {
+        d.life -= dt;
+        if (!d.down && d.life > 0) {
+          d.v.y -= dt * 11;
+          const low = map.under(d.p.x, d.p.z, 0, d.p.y) + 0.02;
+          d.p.addScaledVector(d.v, dt);
+          if (d.p.y < low) {
+            d.down = true;
+            d.p.y = low;
+          }
+        }
+        const s = d.life > 0 ? d.size * Math.min(1, d.life) : 0;
+        spot.makeScale(d.down ? s * 2.4 : s, d.down ? s * 0.1 : s, d.down ? s * 2.4 : s);
+        blood.setMatrixAt(i, spot.setPosition(d.p));
+      });
+      blood.instanceMatrix.needsUpdate = true;
       for (const s of cuts) {
         if (!s.m.visible) continue;
         s.life -= dt * 4.5;
@@ -158,14 +251,14 @@ export function buildSound() {
   };
   /** Tiếng rè tắt dần, trầm dần: dùng cho bom và súng hoa cải. */
   let hiss: AudioBuffer | undefined;
-  const noise = (from: number, to: number, s: number, loud: number) => {
+  const noise = (from: number, to: number, s: number, loud: number, wait = 0) => {
     if (!ctx || !on || ctx.state !== 'running') return;
     if (!hiss) {
       hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = hiss.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    const t = ctx.currentTime;
+    const t = ctx.currentTime + wait;
     const n = ctx.createBufferSource();
     const f = ctx.createBiquadFilter();
     const g = ctx.createGain();
@@ -216,11 +309,30 @@ export function buildSound() {
       tone(130, 32, 0.6, 0.35 * near, 'sine');
     },
     heal: () => [440, 554, 740].forEach((f, i) => tone(f, f, 0.13, 0.1, 'sine', i * 0.07)),
-    hit: () => tone(1300, 900, 0.07, 0.12, 'triangle'),
+    hit: () => {
+      tone(1300, 900, 0.07, 0.12, 'triangle');
+      noise(1100, 140, 0.13, 0.26);
+      tone(170, 60, 0.1, 0.16, 'sine');
+    },
     hurt: () => tone(210, 70, 0.2, 0.2, 'square'),
-    load: () => {
-      tone(320, 420, 0.07, 0.09, 'triangle');
-      tone(460, 620, 0.08, 0.09, 'triangle', 0.16);
+    /** Nạp đạn trong `ms`: rút băng, lắp băng, kéo khóa nòng; mỗi súng một giọng. Khớp với động tác ở actors.ts. */
+    load(gun: number, ms: number, near = 1) {
+      if (near <= 0.01) return;
+      const at = (k: number) => (k * ms) / 1000;
+      const k = [1, 1.3, 0.72, 0.85][gun]!;
+      const click = (when: number, hz: number, loud: number) => {
+        noise(hz * 5, hz * 1.5, 0.05, loud * 1.6 * near, when);
+        tone(hz, hz * 0.55, 0.05, loud * near, 'square', when);
+      };
+      click(at(0.2), 420 * k, 0.05);
+      noise(1400, 500, 0.12, 0.07 * near, at(0.24));
+      // hoa cải nhét từng viên
+      if (gun === 2) for (const q of [0.34, 0.43, 0.52]) click(at(q), 300, 0.04);
+      click(at(0.63), 260 * k, 0.09);
+      click(at(0.76), 620 * k, 0.05);
+      click(at(0.85), 480 * k, 0.08);
+      // súng ngắm có thêm tiếng khóa nòng ngân
+      if (gun === 3) tone(1500, 1100, 0.18, 0.03 * near, 'sine', at(0.85));
     },
     down: () => tone(420, 55, 0.6, 0.2, 'sawtooth'),
     win: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.16, 0.12, 'triangle', i * 0.09)),
