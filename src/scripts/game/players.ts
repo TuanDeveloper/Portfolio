@@ -5,6 +5,10 @@ import type { Look } from '../nha/actors';
 import { toLook } from '../nha/guest';
 import { beam, CYAN } from '../nha/scifi';
 import type { Face, Row, Spot } from './net';
+import { model, scrap, TIP } from './weapons';
+
+/** Một nhát chém kéo dài chừng này (giây). */
+const CUT = 0.32;
 
 const BOTS: Record<string, number> = {
   'Robot Cam': 0xff7a3d,
@@ -28,6 +32,11 @@ export interface One extends Face {
   /** Độ ngã khi bị hạ, 0 đến 1. */
   fall: number;
   shield: THREE.Mesh;
+  /** Đang cầm dao trong tay (chỉ mình thấy của mình), và thời gian còn lại của nhát chém. */
+  blade: boolean;
+  cut: number;
+  /** Món đang vẽ trong tay: số thứ tự súng, hoặc -1 là dao. */
+  shown: number;
 }
 
 export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
@@ -40,6 +49,14 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
     all.delete(id);
     o.body.free();
   };
+  /** Đổi món trong tay cho khớp với súng đang mang hoặc dao. */
+  const equip = (o: One) => {
+    const want = o.blade || o.cut > 0 ? -1 : o.gun;
+    if (want === o.shown) return;
+    o.shown = want;
+    const was = o.body.hold(model(want));
+    if (was) scrap(was);
+  };
   /** Dáng người theo chỗ đứng và hướng nhìn. */
   const pose = (o: One, p: Spot, speed: number, dt: number) => {
     const { root } = o.body;
@@ -48,7 +65,9 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
     [, , , o.yaw, o.pitch] = p;
     o.body.walk(Math.min(7, speed), dt);
     o.body.jump(THREE.MathUtils.smoothstep(p[1], 0, 0.5));
-    o.body.aim(p[4]);
+    o.cut = Math.max(0, o.cut - dt);
+    equip(o);
+    o.body.aim(p[4], o.shown < 0 ? 1 - o.cut / CUT : undefined);
     o.fall = o.hp > 0 ? 0 : Math.min(1, o.fall + dt * 3);
     root.rotation.x = -o.fall * 1.45;
     root.visible = o.fall < 1;
@@ -62,7 +81,6 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
       remove(f.id);
       const look = f.bot ? robot(f.name) : toLook(f.look);
       const body = new Avatar(look, shadow);
-      body.aim(0);
       // tên không hiện xuyên tường, nếu không thì nấp cũng bị thấy
       if (!mine) body.name(f.name, false);
       const shield = new THREE.Mesh(bubble, beam(CYAN, 0.16));
@@ -82,7 +100,11 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
         pitch: 0,
         way: [],
         fall: 0,
+        blade: false,
+        cut: 0,
+        shown: -2,
       };
+      equip(o);
       all.set(f.id, o);
     },
     /** Tin định kỳ của máy chủ. */
@@ -97,10 +119,16 @@ export function buildCrowd(scene: THREE.Scene, shadow: boolean) {
       }
     },
     /** Hồi sinh ở chỗ khác: bỏ các mốc cũ để không trượt ngang sân. */
-    respawn(id: number, p: Spot, at: number) {
+    respawn(id: number, p: Spot, at: number, gun: number) {
       const o = all.get(id);
-      if (o) Object.assign(o, { hp: 100, fall: 0, way: [{ at, p }] });
+      if (o) Object.assign(o, { hp: 100, fall: 0, gun, way: [{ at, p }] });
     },
+    /** Ra một nhát chém. */
+    slash(o: One) {
+      o.cut = CUT;
+    },
+    /** Đầu nòng súng. */
+    muzzle: (o: One, to: THREE.Vector3) => o.body.tip(to, TIP[Math.max(0, o.shown)]!),
     pose,
     /** Vẽ người khác ở thời điểm `now` (giờ máy chủ, đã lùi một nhịp). */
     tick(now: number, dt: number, me: number) {

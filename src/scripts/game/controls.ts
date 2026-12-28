@@ -16,9 +16,17 @@ const SLOT = 'nha-nhay';
 export function buildControls(
   canvas: HTMLElement,
   pad: HTMLElement,
-  buttons: { fire: HTMLElement; jump: HTMLElement; load: HTMLElement },
+  buttons: Record<'fire' | 'jump' | 'load' | 'knife' | 'bomb' | 'zoom', HTMLElement>,
   /** `play` là đang điều khiển nhân vật; `false` khi khách nhả chuột hoặc bấm Esc. */
-  on: { play: (yes: boolean) => void; load: () => void; score: (show: boolean) => void },
+  on: {
+    play: (yes: boolean) => void;
+    load: () => void;
+    score: (show: boolean) => void;
+    /** Cầm dao (`true`) hoặc cầm súng. */
+    hold: (knife: boolean) => void;
+    knife: () => void;
+    bomb: () => void;
+  },
 ) {
   const keys = new Set<string>();
   const stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 };
@@ -34,6 +42,9 @@ export function buildControls(
     pitch: 0,
     fire: false,
     hop: false,
+    /** Đang muốn phóng to để ngắm; và tay ngắm chậm lại bao nhiêu khi phóng to. */
+    zoom: false,
+    slow: 1,
     active: false,
     get sense() {
       return sense;
@@ -80,7 +91,7 @@ export function buildControls(
     },
     stop() {
       const was = c.active;
-      c.active = c.fire = c.hop = false;
+      c.active = c.fire = c.hop = c.zoom = false;
       keys.clear();
       drop();
       if (document.pointerLockElement) document.exitPointerLock();
@@ -94,7 +105,8 @@ export function buildControls(
     c.active = true;
     on.play(true);
   };
-  const turn = (dx: number, dy: number, k: number) => {
+  const turn = (dx: number, dy: number, base: number) => {
+    const k = base * c.slow;
     c.yaw -= dx * k * sense;
     c.yaw = Math.atan2(Math.sin(c.yaw), Math.cos(c.yaw));
     c.pitch = Math.min(LOOK_UP, Math.max(-LOOK_UP, c.pitch - dy * k * sense));
@@ -111,7 +123,12 @@ export function buildControls(
     if (e.code === 'Escape') return c.stop();
     if (e.code === 'Space') c.hop = true;
     else if (e.code === 'KeyR') on.load();
-    else if (e.code === 'Tab') on.score(true);
+    else if (e.code === 'Digit1') on.hold(false);
+    else if (e.code === 'Digit2') on.hold(true);
+    else if (e.code === 'KeyF') on.knife();
+    else if (e.code === 'KeyG') {
+      if (!e.repeat) on.bomb();
+    } else if (e.code === 'Tab') on.score(true);
     else if (MOVE[e.code]) keys.add(e.code);
     else return;
     e.preventDefault();
@@ -130,10 +147,14 @@ export function buildControls(
     if (c.active && !fingers) turn(e.movementX, e.movementY, 0.0023);
   });
   addEventListener('mousedown', (e) => {
-    if (c.active && !fingers && e.button === 0) c.fire = true;
+    if (!c.active || fingers) return;
+    if (e.button === 0) c.fire = true;
+    if (e.button === 2) c.zoom = true;
   });
   addEventListener('mouseup', (e) => {
-    if (e.button === 0 && !fingers) c.fire = false;
+    if (fingers) return;
+    if (e.button === 0) c.fire = false;
+    if (e.button === 2) c.zoom = false;
   });
 
   // máy có cả màn cảm ứng lẫn chuột: cầm lại chuột thì chuột chạy tiếp
@@ -181,6 +202,9 @@ export function buildControls(
     () => (c.hop = false),
   );
   onLook(buttons.load, () => on.load());
+  onLook(buttons.knife, () => on.knife());
+  onLook(buttons.bomb, () => on.bomb());
+  onLook(buttons.zoom, () => (c.zoom = !c.zoom));
 
   const REACH = 52;
   pad.addEventListener('pointerdown', (e) => {

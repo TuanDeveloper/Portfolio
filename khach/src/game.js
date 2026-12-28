@@ -2,11 +2,12 @@
  * Phòng game bắn súng: mỗi phòng là một Durable Object giữ một trận trong bộ nhớ, không lưu gì lại.
  * Luật chơi ở tran.js, bản đồ ở san.js; file này chỉ lo kết nối.
  *
- * Khách gửi {t:'vao', name, look} một lần, rồi {t:'di', p:[x, y, z, ngang, dọc]} khi đi,
- * {t:'ban', d:[ngang, dọc], at} khi bắn (`at` là giờ trong tin 'n' của khung hình đang vẽ), {t:'nap'} để nạp đạn.
+ * Khách gửi {t:'vao', name, look, gun} một lần, rồi {t:'di', p:[x, y, z, ngang, dọc]} khi đi,
+ * {t:'ban', d:[ngang, dọc], at} khi bắn (`at` là giờ trong tin 'n' của khung hình đang vẽ), {t:'nap'} để nạp đạn,
+ * {t:'chem', d, at} để chém, {t:'bom', d} để ném bom, {t:'sung', gun} để chọn súng cho lần hồi sinh sau.
  *
  * Nhận {t:'chao'} khi vào được, {t:'n', at, list:[[id, x, y, z, ngang, dọc, máu, đang được che]]} 20 lần mỗi giây,
- * {t:'ve', p} khi bị kéo về chỗ cũ, và 'vao', 'roi', 'song', 'ban', 'trung', 'ha', 'diem', 'tran', 'nap' theo diễn biến.
+ * {t:'ve', p} khi bị kéo về chỗ cũ, và 'vao', 'roi', 'song', 'ban', 'trung', 'ha', 'diem', 'tran', 'nap', 'chem', 'bom', 'no', 'mau' theo diễn biến.
  * Bị đóng kết nối với mã 4000 là đứng yên quá lâu, 4003 là hết phòng.
  */
 import { DurableObject } from 'cloudflare:workers';
@@ -19,7 +20,7 @@ const TICK = 50;
 /** Nối vào mà không ghi tên thì sau chừng này bị đóng, để không giữ chỗ (ms). */
 const WAIT = 5000;
 /**
- * Số tin nhận mỗi giây: đi 15, bắn 5, còn lại để dư. Quá mức thì bỏ qua, vì mạng khựng vài giây rồi tin dồn về
+ * Số tin nhận mỗi giây: đi 15, tiểu liên bắn 10 và báo chỗ đứng kèm theo 10, còn lại để dư. Quá mức thì bỏ qua, vì mạng khựng vài giây rồi tin dồn về
  * cùng lúc là chuyện thường; quá FLOOD mới là cố tình và bị đóng.
  */
 const RATE = 60;
@@ -111,11 +112,14 @@ export class PhongGame extends DurableObject {
       if (m?.t === 'di') this.game.move(who.id, m.p, now);
       else if (m?.t === 'ban') this.game.fire(who.id, m.d, m.at, now);
       else if (m?.t === 'nap') this.game.reload(who.id, now);
+      else if (m?.t === 'chem') this.game.stab(who.id, m.d, m.at, now);
+      else if (m?.t === 'bom') this.game.bomb(who.id, m.d, now);
+      else if (m?.t === 'sung') this.game.pick(who.id, m.gun);
       return;
     }
     if (m?.t !== 'vao' || !isLook(m.look)) return this.drop(ws, 1008, 'sai');
     // tên không dùng được thì vẫn cho chơi, chỉ không hiện tên đó
-    const p = this.game.join(tidy(m.name) ?? 'Khách', m.look, now);
+    const p = this.game.join(tidy(m.name) ?? 'Khách', m.look, now, m.gun);
     if (!p) return this.drop(ws, 4003, 'het phong');
     who.id = p.id;
     this.seats.set(p.id, ws);

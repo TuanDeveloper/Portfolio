@@ -10,14 +10,23 @@ import {
   aim,
   blocked,
   BODY,
+  BOMB,
   clear,
-  GUN,
+  FLY,
+  fly,
+  GUNS,
+  HEAL,
+  KNIFE,
   LINKS,
   MOVE,
   NODES,
+  PACKS,
   rayBody,
   rayField,
+  scatter,
   SPAWNS,
+  SWAP,
+  toss,
 } from './san.js';
 
 export const RULES = {
@@ -27,7 +36,6 @@ export const RULES = {
   dead: 3000,
   safe: 1500,
   hp: 100,
-  hurt: 20,
   seats: 8,
   /** Robot vào thêm cho đủ số đấu thủ này. */
   crowd: 4,
@@ -42,10 +50,35 @@ const BURST = 4;
 const HOP = MOVE.jump ** 2 / (2 * MOVE.fall);
 const AIR = (2 * MOVE.jump) / MOVE.fall;
 /** Robot: chậm hơn và bắn yếu hơn người. */
-const BOT = { speed: 3.4, see: 17, react: 650, gap: 750, hurt: 8, miss: 0.075 };
+const BOT = {
+  speed: 3.4,
+  see: 17,
+  react: 650,
+  gap: 750,
+  miss: 0.075,
+  gun: { ...GUNS[0], hurt: 8 },
+};
 
 const num = (v, max) => Number.isFinite(v) && Math.abs(v) <= max;
+/** Giờ của khung hình người chơi đang nhìn, lùi tối đa BACK. */
+const seenAt = (at, now) => (Number.isFinite(at) ? Math.min(now, Math.max(now - BACK, at)) : now);
+/** Từ a nhìn thẳng tới b có vướng gì không. */
+function seen(a, b) {
+  const v = b.map((k, i) => k - a[i]);
+  const d = Math.hypot(...v);
+  return (
+    d < 0.01 ||
+    rayField(
+      a,
+      v.map((k) => k / d),
+      d,
+    ) >=
+      d - 0.01
+  );
+}
 const cm = (v) => Math.round(v * 100) / 100;
+const isAim = (d) => Array.isArray(d) && d.length === 2 && num(d[0], 7) && num(d[1], 1.5);
+const gunNo = (n) => (Number.isInteger(n) && GUNS[n] ? n : 0);
 
 export class Tran {
   people = new Map();
@@ -53,6 +86,9 @@ export class Tran {
   ends = 0;
   last = 0;
   next = 1;
+  /** Bom đang bay, và lúc từng hộp máu có lại (0 là đang có). */
+  bombs = [];
+  packs = PACKS.map(() => 0);
 
   constructor(out, random = Math.random) {
     this.out = out;
@@ -62,23 +98,24 @@ export class Tran {
   get humans() {
     return [...this.people.values()].filter((p) => !p.bot).length;
   }
-  face = ({ id, name, look, bot }) => ({ id, name, look, bot });
-  clock = (now) => ({ phase: this.phase, ends: this.ends, now });
+  face = ({ id, name, look, bot, gun }) => ({ id, name, look, bot, gun });
+  clock = (now) => ({ phase: this.phase, ends: this.ends, now, packs: this.packs });
   score = () =>
     [...this.people.values()]
       .map(({ id, kills, deaths }) => ({ id, kills, deaths }))
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
 
   /** Thêm một người; trả về null nếu hết chỗ. */
-  join(name, look, now) {
+  join(name, look, now, gun = 0) {
     if (this.humans >= RULES.seats) return null;
     // phòng đang trống: trận bắt đầu khi người đầu tiên bước vào
     if (!this.humans) {
       this.phase = 'dau';
       this.ends = now + RULES.play;
       this.last = now;
+      this.clean();
     }
-    const p = this.add(name, look, false, now);
+    const p = this.add(name, look, false, now, gunNo(gun));
     this.crowd(now);
     return p;
   }
@@ -96,8 +133,18 @@ export class Tran {
       p.id,
     );
   }
-  add(name, look, bot, now) {
-    const p = { id: this.next++, name, look, bot, kills: 0, deaths: 0, seen: now };
+  /** Dọn bom và bày lại hộp máu. */
+  clean() {
+    this.bombs = [];
+    this.packs.fill(0);
+  }
+  /** Chọn súng: có tác dụng từ lần hồi sinh sau. */
+  pick(id, gun) {
+    const p = this.people.get(id);
+    if (p) p.want = gunNo(gun);
+  }
+  add(name, look, bot, now, gun = 0) {
+    const p = { id: this.next++, name, look, bot, gun, want: gun, kills: 0, deaths: 0, seen: now };
     this.people.set(p.id, p);
     this.out({ t: 'vao', ...this.face(p) });
     this.spawn(p, now);
@@ -139,9 +186,13 @@ export class Tran {
       hp: RULES.hp,
       back: 0,
       safe: now + RULES.safe,
-      ammo: GUN.clip,
+      gun: p.want,
+      ammo: GUNS[p.want].clip,
       load: 0,
       shot: 0,
+      cut: 0,
+      bombs: BOMB.count,
+      threw: 0,
       // quãng đường còn được đi, cộng dần theo thời gian
       run: 0,
       moved: now,
@@ -154,7 +205,7 @@ export class Tran {
       prey: 0,
       spot: 0,
     });
-    this.out({ t: 'song', id: p.id, p: this.place(p) });
+    this.out({ t: 'song', id: p.id, p: this.place(p), gun: p.gun });
   }
   place = (p) => [cm(p.x), cm(p.y), cm(p.z), cm(p.yaw), cm(p.pitch)];
 
@@ -204,57 +255,134 @@ export class Tran {
 
   reload(id, now) {
     const p = this.people.get(id);
-    if (!p || p.hp <= 0 || p.load || p.ammo === GUN.clip) return;
+    if (!p || p.hp <= 0 || p.load || p.ammo === GUNS[p.gun].clip) return;
     p.seen = now;
     this.load(p, now);
   }
   load(p, now) {
-    p.load = now + GUN.load;
-    this.out({ t: 'nap', ms: GUN.load }, p.id);
+    const { load } = GUNS[p.gun];
+    p.load = now + load;
+    this.out({ t: 'nap', ms: load }, p.id);
+  }
+
+  /** Người này có đang ra đòn được không, và hướng gửi lên có hợp lệ không. */
+  ready(id, d) {
+    const p = this.people.get(id);
+    return p && p.hp > 0 && this.phase === 'dau' && isAim(d) ? p : null;
+  }
+  /** Chém: trúng người gần nhất trong tầm với, ở phía trước và không có gì chắn giữa. */
+  stab(id, d, at, now) {
+    const p = this.ready(id, d);
+    if (!p || now < p.cut - 60) return;
+    p.cut = Math.max(now, p.cut) + KNIFE.gap;
+    p.shot = Math.max(p.shot, now + SWAP);
+    p.seen = now;
+    p.safe = 0;
+    [p.yaw, p.pitch] = d;
+    const eye = [p.x, p.y + BODY.eye, p.z];
+    const when = seenAt(at, now);
+    let near = KNIFE.far;
+    let hit = null;
+    for (const q of this.people.values()) {
+      if (q === p || q.hp <= 0) continue;
+      const w = this.was(q, when);
+      const [x, z] = [w[0] - p.x, w[2] - p.z];
+      const far = Math.hypot(x, z);
+      const turn = Math.atan2(x, z) - d[0];
+      if (far > near || Math.abs(w[1] - p.y) > 1.5) continue;
+      if (far > 0.3 && Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > KNIFE.wide) continue;
+      if (!seen(eye, [w[0], w[1] + 1, w[2]])) continue;
+      [near, hit] = [far, q];
+    }
+    this.out({ t: 'chem', id, hit: hit?.id ?? 0 });
+    if (hit) this.wound(hit, p.id, KNIFE.hurt, now, 'dao');
+  }
+  /** Ném bom. Đường bay tính trọn ngay lúc ném, tới giờ thì nổ ở chỗ đã tính. */
+  bomb(id, d, now) {
+    const p = this.ready(id, d);
+    if (!p || p.bombs < 1 || now < p.threw + BOMB.gap - 60) return;
+    p.bombs--;
+    p.threw = now;
+    p.seen = now;
+    p.safe = 0;
+    [p.yaw, p.pitch] = d;
+    const eye = [cm(p.x), cm(p.y + BODY.eye), cm(p.z)];
+    const way = [cm(d[0]), cm(d[1])];
+    const b = toss(eye, aim(...way));
+    for (let i = 0; i < Math.round(BOMB.fuse / 1000 / FLY); i++) fly(b);
+    const n = this.next++;
+    this.bombs.push({ n, by: id, p: b.p.map(cm), at: now + BOMB.fuse });
+    this.out({ t: 'bom', n, id, p: eye, d: way, at: now, left: p.bombs });
+  }
+  /** Bom nổ: ai trong tầm mà không có gì chắn thì mất máu, càng gần càng nặng, kể cả người ném. */
+  blast(b, now) {
+    this.out({ t: 'no', n: b.n, p: b.p });
+    const o = [b.p[0], b.p[1] + 0.2, b.p[2]];
+    for (const q of [...this.people.values()]) {
+      if (q.hp <= 0) continue;
+      const high = Math.max(q.y, Math.min(q.y + BODY.tall, b.p[1]));
+      const flat = Math.max(0, Math.hypot(q.x - b.p[0], q.z - b.p[2]) - BODY.hit);
+      const far = Math.hypot(flat, high - b.p[1]);
+      if (far >= BOMB.wide) continue;
+      if (![0.4, 1, 1.7].some((h) => seen(o, [q.x, q.y + h, q.z]))) continue;
+      this.wound(q, b.by, Math.round(BOMB.hurt * (1 - (0.8 * far) / BOMB.wide)), now, 'bom');
+    }
   }
 
   /** Người chơi bắn theo hướng d = [yaw, pitch]; `at` là giờ của khung hình họ đang nhìn. */
   fire(id, d, at, now) {
-    const p = this.people.get(id);
-    if (!p || p.hp <= 0 || this.phase !== 'dau') return;
-    if (!Array.isArray(d) || d.length !== 2 || !num(d[0], 7) || !num(d[1], 1.5)) return;
+    const p = this.ready(id, d);
+    if (!p) return;
+    const gun = GUNS[p.gun];
     this.refill(p, now);
     // cho sớm một chút vì mạng lúc nhanh lúc chậm, nhưng tính dồn nên không bắn nhanh hơn nhịp được
     if (p.load || p.ammo < 1 || now < p.shot - 60) return;
-    p.shot = Math.max(now, p.shot) + GUN.gap;
+    p.shot = Math.max(now, p.shot) + gun.gap;
+    p.cut = Math.max(p.cut, now + SWAP);
     p.seen = now;
-    p.ammo--;
     [p.yaw, p.pitch] = d;
-    const when = Number.isFinite(at) ? Math.min(now, Math.max(now - BACK, at)) : now;
-    this.shoot(p, d[0], d[1], RULES.hurt, when, now);
+    const ways = scatter(gun, p.ammo).map(([x, y]) => [d[0] + x, d[1] + y]);
+    p.ammo--;
+    this.shoot(p, ways, gun, seenAt(at, now), now);
     if (!p.ammo) this.load(p, now);
   }
   refill(p, now) {
     if (!p.load || now < p.load) return;
     p.load = 0;
-    p.ammo = GUN.clip;
+    p.ammo = GUNS[p.gun].clip;
   }
-  shoot(p, yaw, pitch, hurt, when, now) {
+  /** Bắn các tia theo `ways` (đều là [ngang, dọc]); trúng nhiều tia vào một người thì cộng lại. */
+  shoot(p, ways, gun, when, now) {
     p.safe = 0;
     const o = [p.x, p.y + BODY.eye, p.z];
-    const d = aim(yaw, pitch);
-    let far = rayField(o, d);
-    let hit = null;
-    for (const q of this.people.values()) {
-      if (q === p || q.hp <= 0 || (p.bot && q.bot)) continue;
-      const t = rayBody(o, d, this.was(q, when), far);
-      if (t !== null) [far, hit] = [t, q];
-    }
-    const ray = { id: p.id, d: [cm(yaw), cm(pitch)], far: cm(far), hit: hit?.id ?? 0 };
-    this.out({ t: 'ban', ...ray, ammo: p.ammo });
-    if (!hit || now < hit.safe) return;
-    hit.hp = Math.max(0, hit.hp - hurt);
-    this.out({ t: 'trung', id: hit.id, by: p.id, hp: hit.hp });
-    if (hit.hp) return;
-    hit.deaths++;
-    hit.back = now + RULES.dead;
-    p.kills++;
-    this.out({ t: 'ha', id: hit.id, by: p.id, back: hit.back });
+    const hurt = new Map();
+    const rays = ways.map(([yaw, pitch]) => {
+      const d = aim(yaw, pitch);
+      let far = rayField(o, d, gun.far);
+      let hit = null;
+      for (const q of this.people.values()) {
+        if (q === p || q.hp <= 0 || (p.bot && q.bot)) continue;
+        const t = rayBody(o, d, this.was(q, when), far);
+        if (t !== null) [far, hit] = [t, q];
+      }
+      if (hit) hurt.set(hit, (hurt.get(hit) ?? 0) + gun.hurt);
+      return { d: [cm(yaw), cm(pitch)], far: cm(far), hit: hit?.id ?? 0 };
+    });
+    const [first, ...more] = rays;
+    this.out({ t: 'ban', id: p.id, ...first, ammo: p.ammo, ...(more.length && { more }) });
+    for (const [q, n] of hurt) this.wound(q, p.id, n, now, 'sung');
+  }
+  /** Trừ máu; hết máu thì tính điểm cho người đánh, tự hạ mình thì không. */
+  wound(q, by, hurt, now, how) {
+    if (now < q.safe) return;
+    q.hp = Math.max(0, q.hp - hurt);
+    this.out({ t: 'trung', id: q.id, by, hp: q.hp, how });
+    if (q.hp) return;
+    q.deaths++;
+    q.back = now + RULES.dead;
+    const p = this.people.get(by);
+    if (p && p !== q) p.kills++;
+    this.out({ t: 'ha', id: q.id, by, back: q.back, how });
     this.out({ t: 'diem', score: this.score() });
   }
   /** Chỗ người này đứng vào lúc `t`. */
@@ -272,12 +400,15 @@ export class Tran {
     const dt = Math.min(0.2, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     if (now >= this.ends) this.turn(now);
+    for (const b of this.bombs.filter((k) => now >= k.at)) this.blast(b, now);
+    this.bombs = this.bombs.filter((k) => now < k.at);
     for (const p of this.people.values()) {
       this.refill(p, now);
       if (p.hp <= 0) {
         if (now >= p.back) this.spawn(p, now);
       } else if (p.bot) this.think(p, dt, now);
     }
+    for (const p of this.people.values()) this.heal(p, now);
     const list = [];
     for (const p of this.people.values()) {
       if (p.hp > 0) {
@@ -291,11 +422,23 @@ export class Tran {
       .filter((p) => !p.bot && now - p.seen > RULES.idle)
       .map((p) => p.id);
   }
+  /** Đứng lên hộp máu khi đang bị thương thì được hồi. */
+  heal(p, now) {
+    if (p.bot || p.hp <= 0 || p.hp >= RULES.hp) return;
+    const i = PACKS.findIndex(
+      ([x, z], k) => now >= this.packs[k] && Math.hypot(p.x - x, p.z - z) < HEAL.near,
+    );
+    if (i < 0) return;
+    p.hp = Math.min(RULES.hp, p.hp + HEAL.hp);
+    this.packs[i] = now + HEAL.back;
+    this.out({ t: 'mau', i, id: p.id, hp: p.hp, back: this.packs[i] });
+  }
   /** Hết trận thì nghỉ, hết nghỉ thì xóa điểm và vào trận mới. */
   turn(now) {
     const over = this.phase === 'dau';
     this.phase = over ? 'nghi' : 'dau';
     this.ends = now + (over ? RULES.rest : RULES.play);
+    this.clean();
     this.out({ t: 'tran', ...this.clock(now), score: this.score() });
     if (over) return;
     for (const p of this.people.values()) Object.assign(p, { kills: 0, deaths: 0, hp: 0 });
@@ -333,7 +476,7 @@ export class Tran {
       if (now - p.spot > BOT.react && now >= p.shot) {
         p.shot = now + BOT.gap * (0.8 + this.random() * 0.6);
         const off = () => (this.random() - 0.5) * 2 * BOT.miss;
-        this.shoot(p, p.yaw + off(), p.pitch + off(), BOT.hurt, now, now);
+        this.shoot(p, [[p.yaw + off(), p.pitch + off()]], BOT.gun, now, now);
       }
     }
     if (p.to < 0) p.to = this.nearest(p);

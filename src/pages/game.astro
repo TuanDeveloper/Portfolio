@@ -6,18 +6,32 @@ import Mark from '@/components/Mark.astro';
 import '@/styles/global.css';
 import '@/styles/nha.css';
 import '@/styles/game.css';
+import { GUNS } from '../../khach/src/san.js';
+/** Theo thứ tự GUNS. */
+const about = [
+  'Đều mọi tầm',
+  'Bắn nhanh, đạn tản',
+  'Rất mạnh khi áp sát',
+  'Hai phát là hạ, phóng to được',
+];
 const keys = [
   ['W A S D', 'Di chuyển'],
   ['Chuột', 'Ngắm và bắn'],
   ['Phím cách', 'Nhảy'],
   ['R', 'Nạp đạn'],
+  ['F', 'Chém dao'],
+  ['G', 'Ném bom'],
+  ['1 / 2', 'Cầm súng / dao'],
+  ['Chuột phải', 'Phóng to (súng ngắm)'],
   ['Tab', 'Xem điểm'],
   ['Esc', 'Tạm dừng'],
+  ['Hộp xanh', 'Đứng lên để hồi 40 máu'],
 ];
 const thumbs = [
   ['Nửa trái', 'Kéo để di chuyển'],
   ['Nửa phải', 'Vuốt để ngắm'],
   ['Nút Bắn', 'Giữ và rê để vừa bắn vừa ngắm'],
+  ['Hộp xanh', 'Đứng lên để hồi 40 máu'],
 ];
 ---
 
@@ -46,6 +60,7 @@ const thumbs = [
         <i></i>
       </div>
 
+      <div id="scope" aria-hidden="true"></div>
       <div id="cross" class="hud" aria-hidden="true">
         <i></i>
       </div>
@@ -72,10 +87,26 @@ const thumbs = [
       <div id="ammo" class="hud">
         <b id="shots">12</b>
         <span id="clip"></span>
+        <Icon name="Bomb" size={20} />
+        <b id="bombs" aria-label="Số bom">
+          2
+        </b>
       </div>
       <button id="load" type="button" class="hud thumb">
         <Icon name="RotateCw" size={20} />
         Nạp
+      </button>
+      <button id="knife" type="button" class="hud thumb">
+        <Icon name="Sword" size={20} />
+        Dao
+      </button>
+      <button id="bomb" type="button" class="hud thumb">
+        <Icon name="Bomb" size={20} />
+        Bom
+      </button>
+      <button id="zoom" type="button" class="hud thumb">
+        <Icon name="ZoomIn" size={20} />
+        Ngắm
       </button>
       <button id="hop" type="button" class="hud thumb">
         <Icon name="ArrowUpFromLine" size={20} />
@@ -115,6 +146,17 @@ const thumbs = [
               Về phòng Tuấn
             </a>
           </div>
+          <fieldset id="guns">
+            <legend>Chọn súng</legend>
+            {GUNS.map((g, i) => (
+              <label>
+                <input type="radio" name="gun" value={i} checked={!i} />
+                <b>{g.name}</b>
+                <span>{about[i]}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p id="gun-note" role="status"></p>
           <dl class="how with-mouse">
             {keys.map(([k, v]) => (
               <div>

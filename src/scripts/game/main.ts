@@ -4,7 +4,19 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { aim, BODY, GUN, MOVE, push, rayBody, rayField } from '../../../khach/src/san.js';
+import {
+  aim,
+  BODY,
+  BOMB,
+  GUNS,
+  KNIFE,
+  MOVE,
+  push,
+  rayBody,
+  rayField,
+  scatter,
+  SWAP,
+} from '../../../khach/src/san.js';
 import { load as guest } from '../nha/guest';
 import { loadFont } from '../nha/kit';
 import { buildArena, DUSK } from './arena';
@@ -13,6 +25,7 @@ import { buildEffects, buildSound } from './effects';
 import { connect } from './net';
 import type { Line, Lost, News, Score, Spot } from './net';
 import { buildCrowd } from './players';
+import { buildBombs, buildPacks } from './weapons';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const host = el('game');
@@ -54,6 +67,8 @@ async function boot() {
   const fx = buildEffects(scene);
   const sound = buildSound();
   const crowd = buildCrowd(scene, !low);
+  const bombs = buildBombs(scene);
+  const packs = buildPacks(scene, still);
 
   const composer = new EffectComposer(
     renderer,
@@ -98,7 +113,25 @@ async function boot() {
   /** Giờ máy chủ lúc được hồi sinh; 0 là đang sống. */
   let back = 0;
   let killer = '';
-  let ammo = GUN.clip;
+  /** Súng đang cầm; súng đã chọn cho lần hồi sinh sau nằm ở `hello.gun`. */
+  let gun = 0;
+  const hello = { name: me.name, look: me.look, gun: 0 };
+  try {
+    const n = Number(localStorage.getItem('nha-sung'));
+    if (GUNS[n]) hello.gun = n;
+  } catch {
+    // trình duyệt không cho lưu: dùng súng trường
+  }
+  let ammo = GUNS[0]!.clip;
+  /** Đang cầm dao, lúc được chém tiếp, số bom còn lại và lúc được ném tiếp. */
+  let blade = false;
+  let cut = 0;
+  let left = BOMB.count;
+  let threw = 0;
+  /** Mức phóng to của súng ngắm, 0 đến 1; và máy quay đang rung vì bom nổ gần. */
+  let near = 0;
+  let shake = 0;
+  const blast = new THREE.Vector3();
   /** Giờ của trang lúc nạp xong, và lúc được bắn viên kế. */
   let loaded = 0;
   let next = 0;
@@ -169,8 +202,11 @@ async function boot() {
     el('life').classList.toggle('low', hp <= 40);
   };
   const paintAmmo = () => {
-    put(el('shots'), loaded ? '' : String(ammo));
-    put(el('clip'), loaded ? 'Đang nạp' : `/ ${GUN.clip}`);
+    put(el('shots'), loaded || blade ? '' : String(ammo));
+    put(el('clip'), blade ? 'Dao' : loaded ? 'Đang nạp' : `/ ${GUNS[gun]!.clip}`);
+    put(el('bombs'), String(left));
+    el('bomb').classList.toggle('none', !left);
+    host.classList.toggle('scoped', gun === 3 && !blade);
   };
   /** Bật một lớp trong chốc lát; bật lại khi còn đang bật thì tính lại từ đầu. */
   const blink = (e: HTMLElement, cls: string, ms: number) => {
@@ -182,6 +218,7 @@ async function boot() {
     };
   };
   const flashHit = blink(el('cross'), 'hit', 110);
+  const flashHeal = blink(el('life'), 'heal', 500);
   const flashHurt = blink(el('hurt'), 'on', 90);
 
   // ---------- màn chờ ----------
@@ -210,7 +247,7 @@ async function boot() {
 
   // ---------- điều khiển ----------
   const load = () => {
-    if (!joined || back || loaded || ammo === GUN.clip) return;
+    if (!joined || back || loaded || ammo === GUNS[gun]!.clip) return;
     const now = performance.now();
     if (now - asked < 300) return;
     asked = now;
@@ -219,13 +256,20 @@ async function boot() {
   const c = buildControls(
     canvas,
     el('pad'),
-    { fire: el('fire'), jump: el('hop'), load: el('load') },
+    {
+      fire: el('fire'),
+      jump: el('hop'),
+      load: el('load'),
+      knife: el('knife'),
+      bomb: el('bomb'),
+      zoom: el('zoom'),
+    },
     {
       play(yes) {
         if (yes) {
           host.dataset.state = 'play';
           host.focus();
-          line ??= connect({ name: me.name, look: me.look }, hear, lost);
+          line ??= connect(hello, hear, lost);
           if (!joined) shout('Đang vào trận', 60);
           return;
         }
@@ -243,8 +287,28 @@ async function boot() {
         tab = show;
         paintBoard();
       },
+      hold(knife) {
+        blade = knife;
+        c.zoom = false;
+        paintAmmo();
+      },
+      knife: () => stab(performance.now()),
+      bomb: () => toss(performance.now()),
     },
   );
+  document.querySelectorAll<HTMLInputElement>('input[name=gun]').forEach((box) => {
+    box.checked = Number(box.value) === hello.gun;
+    box.onchange = () => {
+      hello.gun = Number(box.value);
+      line?.pick(hello.gun);
+      try {
+        localStorage.setItem('nha-sung', box.value);
+      } catch {
+        // không lưu được thì chỉ có tác dụng lần này
+      }
+      put(el('gun-note'), line ? 'Bạn dùng súng này từ lần hồi sinh sau.' : '');
+    };
+  });
   go.onclick = () => {
     sound.wake();
     c.start(touch);
@@ -275,12 +339,16 @@ async function boot() {
     if (turn) [, , , c.yaw, c.pitch] = p;
     told = '';
   };
-  const reborn = (p: Spot) => {
+  const reborn = (p: Spot, n: number) => {
     stand(p, true);
     hp = 100;
     back = 0;
-    ammo = GUN.clip;
-    loaded = next = asked = 0;
+    gun = n;
+    ammo = GUNS[gun]!.clip;
+    loaded = next = asked = cut = threw = 0;
+    left = BOMB.count;
+    blade = c.zoom = false;
+    put(el('gun-note'), '');
     paintLife();
     paintAmmo();
   };
@@ -291,14 +359,18 @@ async function boot() {
     const o = crowd.all.get(n);
     if (!o) return;
     const at = n === id ? pos : o.body.root.position;
-    o.body.muzzle(from);
+    crowd.muzzle(o, from);
     to.set(at.x + d[0]! * far, at.y + BODY.eye + d[1]! * far, at.z + d[2]! * far);
     fx.ray(from, to, o.color);
   };
+  /** Nghe to nhỏ theo khoảng cách, 0 đến 1. */
+  const hearing = (at: THREE.Vector3) => Math.max(0, 1 - at.distanceTo(pos) / 26);
   function hear(m: News) {
     switch (m.t) {
       case 'chao':
         crowd.clear();
+        bombs.clear();
+        packs.set(m.packs);
         id = m.me;
         joined = true;
         ends = m.ends;
@@ -307,7 +379,7 @@ async function boot() {
         // ba lô che mất súng khi nhìn từ sau lưng
         crowd.all.get(id)!.body.carry(false);
         score = m.score;
-        reborn(m.p);
+        reborn(m.p, m.people.find((f) => f.id === id)!.gun);
         paintScore();
         paintBoard();
         shout('Bắn hạ nhiều nhất trong 3 phút là thắng', 3);
@@ -327,9 +399,9 @@ async function boot() {
         break;
       }
       case 'song':
-        crowd.respawn(m.id, m.p, line!.now());
+        crowd.respawn(m.id, m.p, line!.now(), m.gun);
         if (m.id !== id) break;
-        reborn(m.p);
+        reborn(m.p, m.gun);
         put(say, '');
         break;
       case 'n': {
@@ -353,12 +425,41 @@ async function boot() {
         }
         const o = crowd.all.get(m.id);
         if (!o) break;
-        drawShot(m.id, aim(...m.d), m.far);
-        sound.shot(Math.max(0, 1 - o.body.root.position.distanceTo(pos) / 26) * 0.6);
+        for (const r of [m, ...(m.more ?? [])]) drawShot(m.id, aim(...r.d), r.far);
+        sound.shot(o.gun, hearing(o.body.root.position) * 0.6);
         break;
       }
+      case 'chem': {
+        const o = crowd.all.get(m.id);
+        if (!o || m.id === id) break;
+        crowd.slash(o);
+        fx.slash(o.body.root.position, o.yaw);
+        sound.slash(hearing(o.body.root.position));
+        break;
+      }
+      case 'bom':
+        bombs.add(m.n, m.p, m.d, m.at);
+        if (m.id !== id) break;
+        left = m.left;
+        paintAmmo();
+        break;
+      case 'no':
+        bombs.remove(m.n);
+        blast.set(...m.p);
+        fx.boom(blast);
+        sound.boom(hearing(blast));
+        if (!still) shake = Math.max(shake, 1 - blast.distanceTo(pos) / 11);
+        break;
+      case 'mau':
+        packs.take(m.i, m.back);
+        if (m.id !== id) break;
+        hp = m.hp;
+        paintLife();
+        flashHeal();
+        sound.heal();
+        break;
       case 'trung':
-        if (m.by === id) {
+        if (m.by === id && m.id !== id) {
           flashHit();
           sound.hit();
         }
@@ -366,7 +467,7 @@ async function boot() {
           hp = m.hp;
           paintLife();
           sound.hurt();
-          const by = crowd.all.get(m.by)?.body.root.position;
+          const by = m.how === 'bom' ? blast : crowd.all.get(m.by)?.body.root.position;
           if (by) {
             const side = c.yaw - Math.atan2(by.x - pos.x, by.z - pos.z);
             el('hurt').style.setProperty('--from', `${side.toFixed(2)}rad`);
@@ -380,15 +481,15 @@ async function boot() {
           o.hp = 0;
           fx.burst(to.copy(m.id === id ? pos : o.body.root.position).setY(1.1), o.color);
         }
-        feed(
-          `${nameOf(m.by)} hạ ${m.id === id ? 'bạn' : nameOf(m.id)}`,
-          m.by === id || m.id === id,
-        );
-        if (m.by === id) shout(`Bạn hạ ${nameOf(m.id)}`, 1.5);
+        const by = { sung: '', dao: ' bằng dao', bom: ' bằng bom' }[m.how];
+        const mine = m.by === id || m.id === id;
+        if (m.by === m.id) feed(`${nameOf(m.id)} tự dính bom`, mine);
+        else feed(`${nameOf(m.by)} hạ ${m.id === id ? 'bạn' : nameOf(m.id)}${by}`, mine);
+        if (m.by === id && m.id !== id) shout(`Bạn hạ ${nameOf(m.id)}`, 1.5);
         if (m.id !== id) break;
         back = m.back;
         hp = 0;
-        killer = nameOf(m.by);
+        killer = m.by === id ? 'Bạn tự dính bom' : `${nameOf(m.by)} hạ bạn${by}`;
         paintLife();
         sound.down();
         break;
@@ -402,6 +503,8 @@ async function boot() {
         ends = m.ends;
         resting = m.phase === 'nghi';
         score = m.score;
+        bombs.clear();
+        packs.set(m.packs);
         paintScore();
         paintBoard();
         if (resting) sound.win();
@@ -462,18 +565,22 @@ async function boot() {
   const film = () => {
     const d = aim(c.yaw, c.pitch) as [number, number, number];
     const right = [-Math.cos(c.yaw), 0, Math.sin(c.yaw)] as [number, number, number];
-    const head: [number, number, number] = [pos.x, pos.y + 1.85, pos.z];
-    const side = Math.max(
-      0,
-      Math.min(camera.aspect < 1 ? 0.5 : 0.85, rayField(head, right, 1.1) - 0.2),
-    );
+    const head: [number, number, number] = [pos.x, pos.y + 1.85 + (BODY.eye - 1.85) * near, pos.z];
+    // phóng to thì máy quay nhập vào mắt nhân vật
+    const side =
+      (1 - near) *
+      Math.max(0, Math.min(camera.aspect < 1 ? 0.5 : 0.85, rayField(head, right, 1.1) - 0.2));
     shoulder.set(head[0] + right[0] * side, head[1], head[2] + right[2] * side);
     const s = shoulder.toArray();
     const behind: [number, number, number] = [-d[0], -d[1], -d[2]];
-    const far = Math.max(0, Math.min(3.5, rayField(s, behind, 4) - 0.25));
+    const far = (1 - near) * Math.max(0, Math.min(3.5, rayField(s, behind, 4) - 0.25));
     camera.position.set(s[0] - d[0] * far, s[1] - d[1] * far, s[2] - d[2] * far);
     mark.set(s[0] + d[0], s[1] + d[1], s[2] + d[2]);
     camera.lookAt(mark);
+    if (shake > 0) {
+      camera.position.x += (Math.random() - 0.5) * shake * 0.16;
+      camera.position.y += (Math.random() - 0.5) * shake * 0.16;
+    }
     // chỗ tâm ngắm đang chỉ vào
     let t = rayField(s, d);
     for (const o of crowd.all.values()) {
@@ -495,24 +602,51 @@ async function boot() {
   const shoot = (now: number) => {
     if (ammo < 1) return load();
     const s = sight();
-    next = Math.max(now, next) + GUN.gap;
+    const g = GUNS[gun]!;
+    next = Math.max(now, next) + g.gap;
+    cut = Math.max(cut, now + SWAP);
+    const ways = scatter(g, ammo);
     ammo--;
     paintAmmo();
     tell();
     line!.fire(s.yaw, s.pitch, Math.round(line!.now() - LAG));
     const eye: [number, number, number] = [pos.x, pos.y + BODY.eye, pos.z];
-    const d = aim(s.yaw, s.pitch);
-    let far = rayField(eye, d);
-    for (const o of crowd.all.values())
-      if (o.id !== id && o.hp > 0 && o.way.length)
-        far = rayBody(eye, d, o.body.root.position.toArray(), far) ?? far;
-    drawShot(id, d, far);
-    sound.shot();
+    for (const [x, y] of ways) {
+      const d = aim(s.yaw + x!, s.pitch + y!);
+      let far = rayField(eye, d, g.far);
+      for (const o of crowd.all.values())
+        if (o.id !== id && o.hp > 0 && o.way.length)
+          far = rayBody(eye, d, o.body.root.position.toArray(), far) ?? far;
+      drawShot(id, d, far);
+    }
+    sound.shot(gun);
     if (!ammo) load();
+  };
+  const ready = () => !!line && joined && c.active && !back && !resting;
+  const stab = (now: number) => {
+    const o = crowd.all.get(id);
+    if (!ready() || !o || now < cut) return;
+    cut = now + KNIFE.gap;
+    next = Math.max(next, now + SWAP);
+    crowd.slash(o);
+    fx.slash(pos, c.yaw);
+    sound.slash();
+    tell();
+    line!.stab(c.yaw, c.pitch, Math.round(line!.now() - LAG));
+  };
+  const toss = (now: number) => {
+    if (!ready() || left < 1 || now < threw + BOMB.gap) return;
+    threw = now;
+    const s = sight();
+    sound.toss();
+    tell();
+    line!.toss(s.yaw, s.pitch);
   };
 
   const step = (dt: number, now: number) => {
     fx.tick(dt);
+    shake = Math.max(0, shake - dt * 2.5);
+    packs.tick(line && joined ? line.now() : now);
     if (say.textContent && !back && now > sayEnd) put(say, '');
     const mine = crowd.all.get(id);
     if (!line || !joined || !mine) {
@@ -526,16 +660,26 @@ async function boot() {
     const time = line.now();
     if (loaded && now >= loaded) {
       loaded = 0;
-      ammo = GUN.clip;
+      ammo = GUNS[gun]!.clip;
       paintAmmo();
+    }
+    const want = c.zoom && gun === 3 && !blade && !back ? 1 : 0;
+    if (near !== want) {
+      near = want > near ? Math.min(1, near + dt * 8) : Math.max(0, near - dt * 8);
+      host.classList.toggle('zoomed', near > 0.6);
+      camera.zoom = 1 + near * 2.4;
+      camera.updateProjectionMatrix();
+      c.slow = 1 / camera.zoom;
     }
     if (!back) walk(dt);
     else {
       speed = 0;
-      put(say, `${killer} hạ bạn. Trở lại sau ${Math.max(1, Math.ceil((back - time) / 1000))}`);
+      put(say, `${killer}. Trở lại sau ${Math.max(1, Math.ceil((back - time) / 1000))}`);
     }
     crowd.tick(time - LAG, dt, id);
+    bombs.tick(time);
     mine.hp = hp;
+    mine.blade = blade;
     crowd.pose(mine, [pos.x, pos.y, pos.z, c.yaw, c.pitch], speed, dt);
     // vòng che nhìn từ bên trong thì chắn hết màn hình
     mine.shield.visible = false;
@@ -547,14 +691,16 @@ async function boot() {
       const d = aim(s.yaw, s.pitch);
       const clear = rayField([pos.x, pos.y + BODY.eye, pos.z], d) > s.far - 0.4;
       el('cross').classList.toggle('stuck', !clear);
-      if (c.active && !resting && !loaded) {
+      if (blade) {
+        if (c.fire) stab(now);
+      } else if (c.active && !resting && !loaded) {
         if (c.fire && now >= next) shoot(now);
         else if (ammo < 1) load();
       }
     }
-    const left = Math.max(0, Math.ceil((ends - time) / 1000));
-    put(el('time'), `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`);
-    el('time').classList.toggle('soon', left <= 10);
+    const secs = Math.max(0, Math.ceil((ends - time) / 1000));
+    put(el('time'), `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
+    el('time').classList.toggle('soon', secs <= 10);
   };
 
   // ---------- vòng vẽ ----------
@@ -611,6 +757,10 @@ async function boot() {
             id,
             joined,
             hp,
+            gun,
+            blade,
+            left,
+            near,
             ammo,
             back,
             resting,

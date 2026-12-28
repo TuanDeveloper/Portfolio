@@ -57,6 +57,19 @@
   filter: drop-shadow(0 0 0 #ff5a2e) drop-shadow(0 0 2px #ff5a2e);
 }
 
+/* ống ngắm: tối dần quanh vòng tròn giữa màn hình */
+#scope {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 36vmin, rgb(3 5 18 / 0.9) 37vmin);
+}
+[data-state='play'].zoomed #scope {
+  opacity: 1;
+}
+
 /* trúng đạn: viền đỏ, vạch chỉ về phía người bắn */
 #hurt {
   inset: 0;
@@ -181,6 +194,12 @@
 #life.low .bar i {
   background: #ff5a4a;
 }
+#life.heal {
+  border-color: #5ff0a8;
+}
+#life.heal .bar i {
+  background: #5ff0a8;
+}
 #life.low svg {
   color: #ff8a7a;
 }
@@ -193,6 +212,13 @@
   min-width: 1.7rem;
   text-align: right;
   font-size: 1.25rem;
+}
+#ammo svg {
+  flex: none;
+  margin-left: 0.4rem;
+}
+#ammo #bombs {
+  min-width: 0;
 }
 #ammo span {
   color: var(--soft);
@@ -266,6 +292,27 @@
 .touch #load {
   right: calc(var(--right) + 5.2rem);
   bottom: calc(var(--pad) + 8.2rem);
+}
+.touch #bomb {
+  right: calc(var(--right) + 0.6rem);
+  bottom: calc(var(--pad) + 10rem);
+}
+.touch #bomb.none {
+  opacity: 0.45;
+}
+.touch #knife {
+  right: calc(var(--right) + 5.2rem);
+  bottom: calc(var(--pad) + 12.7rem);
+}
+.touch[data-state='play']:not(.scoped) #zoom {
+  display: none;
+}
+.touch #zoom {
+  right: calc(var(--right) + 0.6rem);
+  bottom: calc(var(--pad) + 14.5rem);
+}
+.touch.zoomed #zoom {
+  border-color: #4fe0ff;
 }
 .touch .thumb:active {
   filter: brightness(1.25);
@@ -351,6 +398,53 @@
   font-size: 1.05rem;
   line-height: 1.6;
 }
+#guns {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.55rem;
+  margin-top: 1.5rem;
+}
+#guns legend {
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+#guns label {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.1rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: rgb(255 255 255 / 0.05);
+  padding: 0.55rem 0.9rem;
+  cursor: pointer;
+}
+#guns label:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+#guns input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#guns span {
+  color: var(--soft);
+  font-size: 0.88rem;
+}
+#guns label:has(:checked) {
+  border-color: #ff5a2e;
+  background: rgb(255 90 46 / 0.2);
+}
+#guns label:has(:focus-visible) {
+  outline: 2px solid #7cc1fe;
+  outline-offset: 2px;
+}
+#gun-note:not(:empty) {
+  margin-top: 0.6rem;
+  color: #ffc2ae;
+  font-size: 0.92rem;
+}
 .how {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
@@ -405,6 +499,9 @@
 }
 
 @media (max-aspect-ratio: 1/1) {
+  .touch #life .bar {
+    width: 2.6rem;
+  }
   .touch #menu .turn {
     display: block;
     margin-top: 1rem;
@@ -416,6 +513,11 @@
   }
   #feed {
     top: calc(max(0.8rem, env(safe-area-inset-top)) + 3.4rem);
+  }
+}
+@media (max-width: 350px) {
+  .touch #life .bar {
+    display: none;
   }
 }
 /* điện thoại xoay ngang: thấp, nên máu và đạn lên trên, nhường góc dưới cho ngón tay */
@@ -442,6 +544,24 @@
   }
   .touch #load {
     bottom: calc(var(--pad) + 5rem);
+  }
+  .touch #bomb {
+    bottom: calc(var(--pad) + 6.6rem);
+  }
+  .touch #knife {
+    right: calc(var(--right) + 11.2rem);
+    bottom: var(--pad);
+  }
+  .touch #zoom {
+    right: calc(var(--right) + 9.7rem);
+    bottom: calc(var(--pad) + 4.6rem);
+  }
+  #guns {
+    grid-template-columns: repeat(4, 1fr);
+    margin-top: 0.9rem;
+  }
+  #guns label {
+    padding: 0.4rem 0.6rem;
   }
   #menu {
     padding-block: 1.1rem;

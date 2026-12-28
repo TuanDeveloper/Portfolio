@@ -8,6 +8,8 @@ export interface Face {
   name: string;
   look: Pick4;
   bot: boolean;
+  /** Số thứ tự trong GUNS. */
+  gun: number;
 }
 export interface Score {
   id: number;
@@ -15,6 +17,14 @@ export interface Score {
   deaths: number;
 }
 type Phase = 'dau' | 'nghi';
+type V3 = [number, number, number];
+/** Một tia: hướng và quãng đường đi được. */
+export interface Ray {
+  d: [number, number];
+  far: number;
+  hit: number;
+}
+type How = 'sung' | 'dao' | 'bom';
 /** id, chỗ đứng, máu, đang được che. */
 export type Row = [number, ...Spot, number, 0 | 1];
 export type News =
@@ -27,17 +37,23 @@ export type News =
       now: number;
       people: Face[];
       score: Score[];
+      /** Lúc từng hộp máu có lại, 0 là đang có. */
+      packs: number[];
     }
   | ({ t: 'vao' } & Face)
   | { t: 'roi'; id: number }
-  | { t: 'song'; id: number; p: Spot }
+  | { t: 'song'; id: number; p: Spot; gun: number }
   | { t: 'n'; at: number; list: Row[] }
   | { t: 've'; p: Spot }
-  | { t: 'ban'; id: number; d: [number, number]; far: number; hit: number; ammo: number }
-  | { t: 'trung'; id: number; by: number; hp: number }
-  | { t: 'ha'; id: number; by: number; back: number }
+  | ({ t: 'ban'; id: number; ammo: number; more?: Ray[] } & Ray)
+  | { t: 'chem'; id: number; hit: number }
+  | { t: 'bom'; n: number; id: number; p: V3; d: [number, number]; at: number; left: number }
+  | { t: 'no'; n: number; p: V3 }
+  | { t: 'mau'; i: number; id: number; hp: number; back: number }
+  | { t: 'trung'; id: number; by: number; hp: number; how: How }
+  | { t: 'ha'; id: number; by: number; back: number; how: How }
   | { t: 'diem'; score: Score[] }
-  | { t: 'tran'; phase: Phase; ends: number; now: number; score: Score[] }
+  | { t: 'tran'; phase: Phase; ends: number; now: number; score: Score[]; packs: number[] }
   | { t: 'nap'; ms: number };
 /** Vì sao thôi không nối nữa: đứng yên lâu, hết chỗ, mất mạng. */
 export type Lost = 'yen' | 'day' | 'mat';
@@ -45,7 +61,8 @@ export type Lost = 'yen' | 'day' | 'mat';
 const TRIES = 5;
 
 export function connect(
-  hello: { name: string; look: Pick4 },
+  /** Đọc lại mỗi lần nối, nên đổi súng xong mà rớt mạng thì vẫn vào lại với súng mới. */
+  hello: { name: string; look: Pick4; gun: number },
   on: (m: News) => void,
   /** `null` là vừa rớt, đang tự nối lại. */
   lost: (why: Lost | null) => void,
@@ -94,6 +111,9 @@ export function connect(
     move: (p: Spot) => send({ t: 'di', p }),
     fire: (yaw: number, pitch: number, at: number) => send({ t: 'ban', d: [yaw, pitch], at }),
     load: () => send({ t: 'nap' }),
+    stab: (yaw: number, pitch: number, at: number) => send({ t: 'chem', d: [yaw, pitch], at }),
+    toss: (yaw: number, pitch: number) => send({ t: 'bom', d: [yaw, pitch] }),
+    pick: (gun: number) => send({ t: 'sung', gun }),
     close() {
       over = true;
       clearTimeout(timer);

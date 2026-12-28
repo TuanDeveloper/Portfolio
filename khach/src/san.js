@@ -9,8 +9,50 @@ export const FIELD = { x: 18, z: 14 };
 export const BODY = { r: 0.42, tall: 1.9, hit: 0.42, eye: 1.45 };
 /** Tốc độ chạy (m/giây), lực nhảy và trọng lực: khớp với cách đi trong phòng của Tuấn. */
 export const MOVE = { speed: 6, jump: 6, fall: 16 };
-/** Súng: nhịp bắn và thời gian nạp (ms), số viên, tầm xa. */
-export const GUN = { gap: 220, load: 1400, clip: 12, far: 60 };
+/** Tầm xa nhất của một tia. */
+export const FAR = 60;
+/**
+ * Các loại súng, người chơi chọn theo thứ tự này. `gap` nhịp bắn và `load` thời gian nạp (ms), `clip` số viên,
+ * `hurt` máu mất mỗi tia, `rays` số tia mỗi phát, `spread` độ tản (radian), `far` tầm xa (m).
+ */
+export const GUNS = [
+  { name: 'Súng trường', gap: 220, load: 1400, clip: 12, hurt: 20, rays: 1, spread: 0, far: FAR },
+  { name: 'Tiểu liên', gap: 100, load: 1500, clip: 28, hurt: 10, rays: 1, spread: 0.035, far: FAR },
+  {
+    name: 'Súng hoa cải',
+    gap: 800,
+    load: 1700,
+    clip: 5,
+    hurt: 14,
+    rays: 6,
+    spread: 0.075,
+    far: 14,
+  },
+  { name: 'Súng ngắm', gap: 1200, load: 1900, clip: 4, hurt: 75, rays: 1, spread: 0, far: FAR },
+];
+/** Dao: nhịp chém (ms), máu mất, tầm với (m), nửa góc chém (radian). */
+export const KNIFE = { gap: 600, hurt: 55, far: 2, wide: 0.9 };
+/** Đổi giữa súng và dao thì phải chờ chừng này mới ra đòn tiếp (ms). */
+export const SWAP = 250;
+/** Bom: số quả mỗi mạng, nhịp ném và lúc nổ (ms), máu mất nhiều nhất, bán kính nổ và cỡ quả bom (m), lực ném. */
+export const BOMB = {
+  count: 2,
+  gap: 700,
+  fuse: 1600,
+  hurt: 90,
+  wide: 4,
+  r: 0.13,
+  push: 12,
+  lift: 3,
+};
+/** Hộp hồi máu: máu được thêm, tầm nhặt (m), thời gian có lại (ms) và chỗ đặt. */
+export const HEAL = { hp: 40, near: 0.95, back: 15e3 };
+export const PACKS = [
+  [-11.5, 0],
+  [11.5, 0],
+  [0, -5],
+  [0, 5],
+];
 
 const block = (x, z, w, d, h) => ({ x, z, hw: w / 2, hd: d / 2, h });
 const four = (x, z, w, d, h) =>
@@ -68,7 +110,7 @@ function slab(o, d, lo, hi, t) {
 }
 
 /** Khoảng cách tia đi được tới vật cản, tường hoặc sàn, tối đa `far`. `d` dài 1. */
-export function rayField(o, d, far = GUN.far) {
+export function rayField(o, d, far = FAR) {
   let best = far;
   for (const b of BLOCKS) {
     let t = slab(o[0], d[0], b.x - b.hw, b.x + b.hw, [0, best]);
@@ -86,7 +128,7 @@ export function rayField(o, d, far = GUN.far) {
 }
 
 /** Khoảng cách tia chạm người đứng ở p = [x, y, z] (hình trụ đứng), hoặc null. */
-export function rayBody(o, d, p, far = GUN.far) {
+export function rayBody(o, d, p, far = FAR) {
   const x = o[0] - p[0];
   const z = o[2] - p[2];
   const a = d[0] ** 2 + d[2] ** 2;
@@ -111,6 +153,45 @@ export const aim = (yaw, pitch) => [
   Math.sin(pitch),
   Math.cos(yaw) * Math.cos(pitch),
 ];
+
+/**
+ * Độ lệch [ngang, dọc] của từng tia trong một phát. Tính từ số viên còn lại chứ không bốc thăm, để người bắn
+ * vẽ được ngay đúng những tia mà máy chủ sẽ tính.
+ */
+export const scatter = (gun, ammo) =>
+  Array.from({ length: gun.rays }, (_, i) => {
+    const a = (ammo * 7 + i) * 2.4;
+    const r = gun.rays > 1 ? Math.sqrt(i / gun.rays) : (((ammo * 5) % 7) + 1) / 7;
+    return [Math.cos(a) * r * gun.spread, Math.sin(a) * r * gun.spread];
+  });
+
+/** Quả bom lúc vừa rời tay: từ mắt, theo hướng nhìn, hất lên một chút. */
+export const toss = (eye, d) => ({
+  p: [...eye],
+  v: [d[0] * BOMB.push, d[1] * BOMB.push + BOMB.lift, d[2] * BOMB.push],
+});
+/** Một bước bay của bom; bước luôn dài bằng nhau nên máy chủ và mọi trình duyệt ra cùng một đường. */
+export const FLY = 1 / 60;
+const solid = ([x, y, z]) =>
+  Math.abs(x) > FIELD.x - BOMB.r ||
+  Math.abs(z) > FIELD.z - BOMB.r ||
+  y < BOMB.r ||
+  BLOCKS.some((b) => y < b.h + BOMB.r && at(b, x, z, BOMB.r));
+export function fly(b) {
+  b.v[1] -= MOVE.fall * FLY;
+  for (const i of [0, 2, 1]) {
+    const was = b.p[i];
+    b.p[i] += b.v[i] * FLY;
+    if (!solid(b.p)) continue;
+    // chạm: nảy ngược lại, yếu đi; chạm mặt nằm ngang thì lăn chậm dần
+    b.p[i] = was;
+    b.v[i] *= -0.4;
+    if (i === 1) {
+      b.v[0] *= 0.8;
+      b.v[2] *= 0.8;
+    }
+  }
+}
 
 /** Đi thẳng từ a tới b (đều là [x, z]) với bề rộng r có vướng gì không. */
 export function clear(a, b, r) {
