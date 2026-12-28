@@ -1,7 +1,6 @@
-/** Đồ khoa học viễn tưởng trong phòng: mặt sàn, tường lục giác, hình chiếu ba chiều, khoang ngủ, lõi năng lượng. */
+/** Đồ khoa học viễn tưởng trong phòng: mặt sàn, tường lục giác, hình chiếu ba chiều, khoang ngủ, cửa sang phòng game. */
 import * as THREE from 'three';
-import { canvasTexture, rng } from './kit';
-import type { Baker } from './kit';
+import { Baker, canvasTexture, rng, sign } from './kit';
 
 export const CYAN = 0x4fe0ff;
 export const ORANGE = 0xff7a3d;
@@ -267,60 +266,117 @@ const glassTube = (r: number, h: number) => {
   return m;
 };
 
-/** Lõi năng lượng trong ống kính, thay cho đèn đứng. */
-export function core(
-  group: THREE.Group,
-  b: Baker,
-  x: number,
-  z: number,
-  ticks: Tick[],
-  still: boolean,
-) {
-  for (const [y, h] of [
-    [0.25, 0.5],
-    [3.65, 0.4],
-  ] as const) {
-    b.add(
-      new THREE.CylinderGeometry(y < 1 ? 0.52 : 0.6, y < 1 ? 0.64 : 0.5, h, 32),
-      SHELL,
-      x,
-      y,
-      z,
-    );
-    b.add(
-      new THREE.TorusGeometry(0.54, 0.025, 8, 40),
-      CYAN,
-      x,
-      y + (y < 1 ? 0.24 : -0.2),
-      z,
-      { rx: Math.PI / 2 },
-      1.2,
-    );
+/** Cửa sang phòng game: khung vỏ trắng viền sáng, hai cánh thu vào hai bên, sau cánh là lối đi phát sáng. */
+export function door(ticks: Tick[], still: boolean) {
+  const W = 1.8;
+  const H = 2.7;
+  const root = new THREE.Group();
+  root.name = 'door';
+  const b = new Baker();
+  for (const s of [-1, 1]) {
+    b.soft(0.34, H + 0.3, 0.56, 0.1, SHELL, s * (W / 2 + 0.17), (H + 0.3) / 2, 0);
+    b.box(0.05, H - 0.3, 0.03, s < 0 ? ORANGE : CYAN, s * (W / 2 + 0.2), H / 2, 0.285, {}, 1.2);
+    b.box(0.03, H, 0.03, CYAN, s * (W / 2 - 0.01), H / 2, 0.24, {}, 1.2);
   }
-  b.add(new THREE.CylinderGeometry(0.565, 0.6, 0.08, 32), ORANGE, x, 0.3, z);
-  const tube = glassTube(0.46, 3);
-  tube.position.set(x, 1.98, z);
-  const heart = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.07, 0.07, 3, 12),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 1.15, 1.3) }),
+  b.soft(W + 0.9, 0.72, 0.62, 0.12, SHELL, 0, H + 0.36, 0);
+  b.soft(W + 0.56, 0.5, 0.05, 0.02, INK, 0, H + 0.36, 0.31);
+  b.box(W, 0.03, 0.03, CYAN, 0, H - 0.01, 0.24, {}, 1.2);
+  // lưng khung và bậc cửa
+  b.box(W + 0.3, H, 0.06, INK, 0, H / 2, -0.25);
+  b.soft(W + 0.9, 0.12, 1.1, 0.05, SHELL, 0, 0.06, 0.1);
+  b.box(W + 0.7, 0.02, 0.03, ORANGE, 0, 0.1, 0.655, {}, 1.2);
+  b.build(root);
+  const name = sign('Phòng game', 0.44, '#ffffff', 0.92);
+  name.position.set(0, H + 0.35, 0.345);
+  root.add(name);
+
+  // lối đi: các khung lồng nhau nhỏ dần về phía cuối, chạy dần ra ngoài
+  const gate = canvasTexture(540, 810, (g, w, h) => {
+    const bg = g.createRadialGradient(w / 2, h * 0.52, 10, w / 2, h * 0.52, h * 0.62);
+    bg.addColorStop(0, '#ffb27a');
+    bg.addColorStop(0.16, '#e0563f');
+    bg.addColorStop(0.5, '#4a2a8f');
+    bg.addColorStop(1, '#0d1440');
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgb(111 224 255 / 0.5)';
+    g.lineWidth = 3;
+    for (const [x, y] of [
+      [0, 0],
+      [w, 0],
+      [0, h],
+      [w, h],
+    ] as const) {
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(w / 2 + (x - w / 2) * 0.12, h * 0.52 + (y - h * 0.52) * 0.12);
+      g.stroke();
+    }
+  });
+  const back = new THREE.Mesh(
+    new THREE.PlaneGeometry(W, H),
+    new THREE.MeshBasicMaterial({ map: gate }),
   );
-  heart.position.copy(tube.position);
-  group.add(tube, heart);
-  const rings = [0, 1, 2, 3].map((i) => {
-    const m = new THREE.Mesh(
-      new THREE.TorusGeometry(0.3, 0.022, 8, 40),
-      beam(i % 2 ? ORANGE : CYAN, 0.95),
+  back.position.set(0, H / 2, -0.2);
+  root.add(back);
+  const edge = new THREE.BufferGeometry().setFromPoints(
+    [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ].map(([x, y]) => new THREE.Vector3((x! * W) / 2, (y! * H) / 2, 0)),
+  );
+  const hoops = [0, 1, 2, 3].map((i) => {
+    const m = new THREE.LineLoop(
+      edge,
+      new THREE.LineBasicMaterial({
+        color: i % 2 ? ORANGE : CYAN,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
     );
-    m.rotation.x = Math.PI / 2;
-    m.position.set(x, 0.8 + i * 0.78, z);
-    group.add(m);
+    root.add(m);
     return m;
   });
-  if (!still)
-    ticks.push((t) => {
-      rings.forEach((m, i) => (m.position.y = 0.65 + ((t * 0.45 + i * 0.68) % 2.7)));
-      heart.scale.x = heart.scale.z = 1 + Math.sin(t * 5) * 0.18;
+  const flow = (t: number) =>
+    hoops.forEach((m, i) => {
+      const k = (t * 0.22 + i / hoops.length) % 1;
+      m.scale.setScalar(0.12 + 0.86 * k * k);
+      m.position.set(0, H / 2 - 0.055 * (1 - k), -0.18 + k * 0.02);
+      m.material.opacity = Math.sin(Math.PI * k);
     });
+  flow(0.3);
+
+  // mỗi cánh có gốc ở mép ngoài: mở ra thì thu hẹp về phía khung
+  const leaves = [-1, 1].map((s) => {
+    const leaf = new THREE.Group();
+    leaf.position.set((s * W) / 2, H / 2, 0.06);
+    const d = new Baker();
+    const w = W / 2;
+    d.box(w, H, 0.12, STEEL, (-s * w) / 2, 0, 0);
+    d.soft(w - 0.16, H - 0.9, 0.05, 0.02, 0x24306a, (-s * w) / 2, 0.1, 0.07);
+    d.box(0.035, H - 0.1, 0.03, CYAN, -s * (w - 0.03), 0, 0.07, {}, 1.2);
+    for (const y of [-1.08, 1.12])
+      d.box(w - 0.2, 0.05, 0.03, ORANGE, (-s * w) / 2, y, 0.07, {}, 1.1);
+    d.build(leaf);
+    root.add(leaf);
+    return leaf;
+  });
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(W + 0.9, H + 0.7, 0.7));
+  hit.position.y = (H + 0.7) / 2;
+  hit.visible = false;
+  root.add(hit);
+
+  let wide = 0;
+  let want = 0;
+  ticks.push((t, dt) => {
+    wide = still ? want : THREE.MathUtils.damp(wide, want, 7, dt);
+    for (const l of leaves) l.scale.x = 1 - 0.9 * wide;
+    if (!still && wide > 0.01) flow(t);
+  });
+  return { root, hit, open: (yes: boolean) => void (want = yes ? 1 : 0) };
 }
 
 /** Cây trong ống nuôi có đèn. */

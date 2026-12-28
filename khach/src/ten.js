@@ -31,3 +31,10 @@ export function tidyWish(raw) {
 export const isSign = (s) =>
   s === '' ||
   (typeof s === 'string' && s.length <= 900 && /^([0-9a-z]{4})+(\.([0-9a-z]{4})+)*$/.test(s));
+
+/** Kiểu tóc, màu áo, màu tóc, màu da: khớp với LOOKS trong src/scripts/nha/guest.ts. */
+const LOOK = [4, 6, 5, 4];
+export const isLook = (l) =>
+  Array.isArray(l) &&
+  l.length === LOOK.length &&
+  l.every((v, i) => Number.isInteger(v) && v >= 0 && v < LOOK[i]);

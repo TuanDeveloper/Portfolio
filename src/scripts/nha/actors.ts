@@ -24,6 +24,7 @@ export class Avatar {
   /** Phần tóc riêng của từng kiểu. */
   private hairs: THREE.Group[] = [];
   private tag?: THREE.Sprite;
+  private gun?: THREE.Group;
 
   constructor(look: Look, shadow = true) {
     const mat = (c: number, r = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
@@ -120,8 +121,8 @@ export class Avatar {
       if (look[k] !== undefined) this.skins[k].color.set(look[k]);
     this.hairs.forEach((h, i) => (h.visible = i === (look.style ?? 0)));
   }
-  /** Bảng tên trên đầu; để trống thì bỏ. */
-  name(text: string) {
+  /** Bảng tên trên đầu; để trống thì bỏ. `through`: nhìn thấy cả khi bị vật khác che. */
+  name(text: string, through = true) {
     if (this.tag) {
       this.root.remove(this.tag);
       this.tag.material.map!.dispose();
@@ -145,7 +146,7 @@ export class Avatar {
       g.fillStyle = '#fff';
       g.fillText(text, w / 2, 87);
     });
-    const m = new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false });
+    const m = new THREE.SpriteMaterial({ map, depthTest: !through, depthWrite: false });
     m.color.setScalar(0.8);
     this.tag = new THREE.Sprite(m);
     this.tag.scale.set((0.38 * w) / 124, 0.38, 1);
@@ -170,6 +171,48 @@ export class Avatar {
     this.arms.forEach((a) => (a.rotation.x = -0.95 * k));
     this.body.position.y = y * k;
     this.body.rotation.x = 0;
+  }
+  /** Giơ súng về phía trước, ngước theo `pitch`; gọi sau walk và jump. Lần đầu gọi thì mới dựng súng. */
+  aim(pitch: number) {
+    if (!this.gun) {
+      const mat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.4 });
+      const put = (g: THREE.BufferGeometry, m: THREE.Material, y: number, z: number) => {
+        const o = new THREE.Mesh(g, m);
+        o.position.set(0, y, z);
+        this.gun!.add(o);
+        return o;
+      };
+      this.gun = new THREE.Group();
+      this.gun.position.set(-0.23, 1.14, 0);
+      const dark = mat(0x1a2350);
+      put(new RoundedBoxGeometry(0.11, 0.15, 0.46, 2, 0.04), mat(0xeef2fb), 0.07, 0.52);
+      put(new RoundedBoxGeometry(0.07, 0.18, 0.09, 2, 0.02), dark, -0.05, 0.42);
+      put(new THREE.CylinderGeometry(0.035, 0.045, 0.2, 12), dark, 0.08, 0.82).rotation.x =
+        Math.PI / 2;
+      const light = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(0x4fe0ff).multiplyScalar(1.5),
+      });
+      put(new THREE.BoxGeometry(0.118, 0.03, 0.3), light, 0.09, 0.52);
+      this.body.add(this.gun);
+    }
+    this.gun.rotation.x = -pitch;
+    const [right, left] = this.arms;
+    right!.rotation.set(-Math.PI / 2 - pitch, 0, 0);
+    left!.rotation.set(-1.42 - pitch, 0, -0.72);
+  }
+  /** Đầu nòng súng, theo toạ độ của cảnh. */
+  muzzle(to: THREE.Vector3) {
+    this.gun?.updateWorldMatrix(true, false);
+    return this.gun ? this.gun.localToWorld(to.set(0, 0.08, 0.95)) : to.copy(this.root.position);
+  }
+  /** Trả bộ nhớ card đồ họa khi bỏ hẳn nhân vật. */
+  free() {
+    this.name('');
+    this.root.traverse((m) => {
+      if (!(m instanceof THREE.Mesh)) return;
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    });
   }
   /** Cất ba lô khi ngồi tựa ghế. */
   carry(on: boolean) {

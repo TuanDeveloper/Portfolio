@@ -14,21 +14,18 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { isSign, tidy, tidyWish } from './ten.js';
+import { enterGame } from './game.js';
+import { isLook, isSign, tidy, tidyWish } from './ten.js';
+
+export { PhongGame } from './game.js';
 
 const HOSTS = /^(www\.)?tuanmentor\.com$|^localhost$|^127\.0\.0\.1$/;
 /** Số khách gửi về cho trang, và số khách giữ lại trong sổ. */
 const SHOW = 30;
 const KEEP = 500;
-/** Kiểu tóc, màu áo, màu tóc, màu da: khớp với LOOKS trong src/scripts/nha/guest.ts. */
-const LOOK = [4, 6, 5, 4];
 /** Số nhân vật cùng hiện trong phòng, và số lần báo vị trí tối đa mỗi giây của một khách. */
 const ROOM = 30;
 const RATE = 15;
-const isLook = (l) =>
-  Array.isArray(l) &&
-  l.length === LOOK.length &&
-  l.every((v, i) => Number.isInteger(v) && v >= 0 && v < LOOK[i]);
 const isPlace = (p) =>
   Array.isArray(p) &&
   p.length === 5 &&
@@ -48,6 +45,7 @@ export default {
     if (!HOSTS.test(from)) return new Response('Không được phép', { status: 403 });
     if (req.headers.get('Upgrade') !== 'websocket')
       return new Response('Cần WebSocket', { status: 426 });
+    if (new URL(req.url).pathname === '/api/game') return enterGame(req, env);
     return env.SO_KHACH.getByName('nha').fetch(req);
   },
 };

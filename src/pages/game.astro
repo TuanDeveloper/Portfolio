@@ -1,0 +1,153 @@
+---
+/** Phòng game bắn súng nhiều người, vào từ cánh cửa trong phòng của Tuấn (/nha). */
+import { Font } from 'astro:assets';
+import Icon from '@/components/Icon.astro';
+import Mark from '@/components/Mark.astro';
+import '@/styles/global.css';
+import '@/styles/nha.css';
+import '@/styles/game.css';
+const keys = [
+  ['W A S D', 'Di chuyển'],
+  ['Chuột', 'Ngắm và bắn'],
+  ['Phím cách', 'Nhảy'],
+  ['R', 'Nạp đạn'],
+  ['Tab', 'Xem điểm'],
+  ['Esc', 'Tạm dừng'],
+];
+const thumbs = [
+  ['Nửa trái', 'Kéo để di chuyển'],
+  ['Nửa phải', 'Vuốt để ngắm'],
+  ['Nút Bắn', 'Giữ và rê để vừa bắn vừa ngắm'],
+];
+---
+
+<!doctype html>
+<html lang="vi" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Phòng game | Tuấn Trần</title>
+    <meta
+      name="description"
+      content="Phòng game bắn súng laser nhiều người trong nhà của Tuấn Trần, chơi ngay trên trình duyệt."
+    />
+    <link rel="canonical" href={new URL('/game', Astro.site)} />
+    <meta name="theme-color" content="#0b0f24" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <Font cssVariable="--font-text" preload={[{ weight: '400' }]} />
+    <Font cssVariable="--font-soft" preload={[{ weight: '700' }]} />
+  </head>
+  <body class="nha-page">
+    <main id="game" data-state="loading" tabindex="-1">
+      <div id="hurt" aria-hidden="true">
+        <i></i>
+      </div>
+      <div id="pad" class="hud" aria-hidden="true">
+        <i></i>
+      </div>
+
+      <div id="cross" class="hud" aria-hidden="true">
+        <i></i>
+      </div>
+
+      <div id="top" class="hud">
+        <button id="clock" type="button" aria-label="Xem bảng điểm">
+          <b id="time">3:00</b>
+          <span id="rank"></span>
+        </button>
+        <button id="pause" type="button" aria-label="Tạm dừng">
+          <Icon name="Pause" size={20} />
+        </button>
+      </div>
+      <ul id="feed" class="hud" aria-hidden="true"></ul>
+      <p id="say" class="hud" role="status"></p>
+
+      <div id="life" class="hud">
+        <Icon name="Heart" size={20} />
+        <b id="hp">100</b>
+        <span class="bar" aria-hidden="true">
+          <i id="hp-bar"></i>
+        </span>
+      </div>
+      <div id="ammo" class="hud">
+        <b id="shots">12</b>
+        <span id="clip"></span>
+      </div>
+      <button id="load" type="button" class="hud thumb">
+        <Icon name="RotateCw" size={20} />
+        Nạp
+      </button>
+      <button id="hop" type="button" class="hud thumb">
+        <Icon name="ArrowUpFromLine" size={20} />
+        Nhảy
+      </button>
+      <button id="fire" type="button" class="hud thumb">
+        <Icon name="Crosshair" size={30} />
+        Bắn
+      </button>
+
+      <section id="board" aria-label="Bảng điểm" hidden>
+        <h2 id="board-title">Bảng điểm</h2>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Người chơi</th>
+              <th scope="col">Hạ</th>
+              <th scope="col">Bị hạ</th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </section>
+
+      <section id="menu" aria-labelledby="menu-title">
+        <div class="menu-in">
+          <Mark />
+          <h1 id="menu-title">Phòng game</h1>
+          <p id="menu-text" role="status">
+            Đang dựng sân đấu
+          </p>
+          <div class="row">
+            <button id="go" type="button" class="act" disabled>
+              Vào trận
+            </button>
+            <a href="/nha#cua" class="alt">
+              Về phòng Tuấn
+            </a>
+          </div>
+          <dl class="how with-mouse">
+            {keys.map(([k, v]) => (
+              <div>
+                <dt>
+                  <kbd>{k}</kbd>
+                </dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <dl class="how with-touch">
+            {thumbs.map(([k, v]) => (
+              <div>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <p class="turn">Xoay ngang máy để nhìn được rộng hơn.</p>
+          <div class="set">
+            <label>
+              Độ nhạy khi ngắm
+              <input id="sense" type="range" min="0.3" max="2.5" step="0.1" />
+            </label>
+            <button id="sound" type="button" class="alt" aria-pressed="true">
+              Âm thanh: bật
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script>
+      import '@/scripts/game/main';
+    </script>
+  </body>
+</html>

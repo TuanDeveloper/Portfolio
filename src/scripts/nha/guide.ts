@@ -3,7 +3,7 @@ import type { Station } from './stations';
 
 export interface Reply {
   text: string;
-  go?: Station['id'] | 'front' | 'all';
+  go?: Station['id'] | 'front' | 'all' | 'door';
 }
 const plain = (s: string) =>
   s
@@ -17,6 +17,10 @@ const plain = (s: string) =>
 
 /** Xếp từ cụ thể đến chung: câu khớp trước thì thắng. */
 const RULES: [string[], Reply][] = [
+  [
+    ['game', 'choi game', 'phong game', 'ban sung', 'choi'],
+    { text: 'Phòng game ở sau cánh cửa bên trái. Tôi dẫn bạn tới đó.', go: 'door' },
+  ],
   [
     ['tt social', 'social', 'dang bai', 'len lich', 'mang xa hoi'],
     {

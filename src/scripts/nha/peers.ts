@@ -21,13 +21,6 @@ interface Peer {
   k: number;
   y: number;
 }
-const drop = (o: THREE.Object3D) =>
-  o.traverse((m) => {
-    if (m instanceof THREE.Mesh) {
-      m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
-    }
-  });
 
 export function buildPeers(scene: THREE.Scene, shadow: boolean) {
   const group = new THREE.Group();
@@ -36,9 +29,8 @@ export function buildPeers(scene: THREE.Scene, shadow: boolean) {
   const left = (c: string) => {
     const o = all.get(c);
     if (!o) return;
-    o.body.name('');
     group.remove(o.body.root);
-    drop(o.body.root);
+    o.body.free();
     all.delete(c);
   };
   const moved = (c: string, p: Place) => {

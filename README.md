@@ -23,9 +23,13 @@ npm run verify   # kiểm tra kiểu, lint, build ra dist/
 
 Kênh liên hệ để trống không hiện trên bản build. Khi đưa lên mạng, đặt biến `SITE_URL` là địa chỉ thật trước khi build.
 
-## Sổ khách của trang `/nha`
+## Sổ khách và phòng game
 
-Thư mục `khach/` là một Cloudflare Worker riêng, giữ tên khách và báo ngay cho mọi người đang xem. Khách trong phòng cũng thấy nhân vật của nhau qua dịch vụ này; vị trí không được lưu. Sửa `khach/` thì chạy `npm run deploy` trước khi đẩy trang lên.
+Thư mục `khach/` là một Cloudflare Worker riêng, giữ tên khách và báo ngay cho mọi người đang xem. Khách trong phòng cũng thấy nhân vật của nhau qua dịch vụ này; vị trí không được lưu.
+
+Worker này cũng chạy phòng game bắn súng ở trang `/game`: bản đồ ở `khach/src/san.js`, luật chơi ở `khach/src/tran.js`, phần hình và điều khiển ở `src/scripts/game/`. Điểm chỉ giữ trong trận.
+
+Sửa `khach/` thì chạy `npm run deploy` trước khi đẩy trang lên.
 
 ```powershell
 cd khach

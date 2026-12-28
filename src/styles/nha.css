@@ -1478,7 +1478,7 @@ header.hud .call:hover {
     padding-inline: 1rem;
     white-space: nowrap;
   }
-  /* sáu nút vừa cả máy nhỏ nhất */
+  /* bảy nút vừa cả máy nhỏ nhất: nút rộng theo chữ */
   #nav {
     right: 0.5rem;
     left: 0.5rem;
@@ -1486,9 +1486,17 @@ header.hud .call:hover {
     padding: 0.3rem 0.25rem;
   }
   #nav button {
+    flex: 1 1 auto;
     min-width: 0;
     padding: 0.3rem 0;
     font-size: clamp(0.69rem, 3.2vw, 0.85rem);
+  }
+  /* tên dài thì dùng tên ngắn cho đủ chỗ */
+  #nav [data-short] span {
+    display: none;
+  }
+  #nav [data-short]::after {
+    content: attr(data-short);
   }
   #bip {
     right: 0.5rem;
@@ -1497,6 +1505,12 @@ header.hud .call:hover {
   .links a {
     flex-wrap: wrap;
     gap: 0 1rem;
+  }
+}
+/* máy hẹp nhất: nhường chỗ cho nút nhảy */
+@media (max-width: 350px) {
+  #sit {
+    left: calc(50% - 1.4rem);
   }
 }
 @media (max-aspect-ratio: 1/1) {

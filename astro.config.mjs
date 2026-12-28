@@ -33,7 +33,12 @@ export default defineConfig({
   server: { port: 4330 },
   vite: {
     plugins: [tailwindcss()],
-    // sổ khách khi làm ở máy: chạy `npm run dev` trong thư mục khach/
-    server: { proxy: { '/api/khach': { target: 'ws://127.0.0.1:8787', ws: true } } },
+    // sổ khách và phòng game khi làm ở máy: chạy `npm run dev` trong thư mục khach/
+    server: {
+      proxy: {
+        '/api/khach': { target: 'ws://127.0.0.1:8787', ws: true },
+        '/api/game': { target: 'ws://127.0.0.1:8787', ws: true },
+      },
+    },
   },
 });

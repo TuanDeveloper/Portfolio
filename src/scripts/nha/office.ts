@@ -13,9 +13,9 @@ import { Baker, box, canvasTexture, font, mirror, pool, round } from './kit';
 import type { Area, Solid } from './kit';
 import {
   beam,
-  core,
   CYAN,
   deck,
+  door,
   garden,
   hexWall,
   hud,
@@ -43,6 +43,7 @@ export const SPOT = {
   phone: { x: -4.7, y: 1.74, z: -7 },
   shelf: { x: 5.65, y: 3.1 },
   badges: { x: 9.55, y: 4.15 },
+  door: { x: -10.2, z: 1.95, ry: 0.95 },
   tv: { x: HW - 0.2, y: 3.35, z: -1.6 },
   board: { x: 7.5, y: 1.62, z: -3.5, ry: -0.36 },
 };
@@ -554,9 +555,12 @@ export function buildOffice(low: boolean, still: boolean) {
   b.at(0, 0, 0);
   solid(HW - 1.05, T.z, 1.8, 4.4);
 
-  // ---------- lõi năng lượng ----------
-  core(group, b, -HW + 1.05, 1.75, ticks, still);
-  solids.push(round(HOME_X - HW + 1.05, 1.75, 0.65));
+  // ---------- cửa sang phòng game, xoay chéo về phía máy quay ----------
+  const E = SPOT.door;
+  const exit = door(ticks, still);
+  put(exit.root, E.x, 0, E.z, E.ry);
+  hot.push({ mesh: exit.hit, station: 'door' });
+  solids.push(box(HOME_X + E.x, E.z, 2.7, 0.7, E.ry));
 
   // ---------- cây trong ống nuôi, bục dịch chuyển giữa phòng ----------
   garden(group, b, 10.3, 2.4);
@@ -575,7 +579,7 @@ export function buildOffice(low: boolean, still: boolean) {
     p.position.set(x, y, z);
     group.add(p);
   }
-  group.add(pool(CYAN, 2.4, -10, 1.7, 0.35), pool(0x3a7bff, 2.6, 8.4, T.z, 0.3));
+  group.add(pool(CYAN, 2.2, E.x + 1, E.z + 0.7, 0.35), pool(0x3a7bff, 2.6, 8.4, T.z, 0.3));
 
   return {
     group,
@@ -584,6 +588,7 @@ export function buildOffice(low: boolean, still: boolean) {
     tick: (t: number, dt: number) => ticks.forEach((f) => f(t, dt)),
     desk,
     guests,
+    door: exit,
     hot,
     setReflect: (on: boolean) => void (wet.visible = on),
     wet,

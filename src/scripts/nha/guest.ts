@@ -1,7 +1,7 @@
 /** Khách ghé nhà: nhân vật đã chọn, tên và đường nối tới sổ khách (thư mục khach/). */
 import type { Look } from './actors';
 
-/** Kiểu tóc, màu áo, màu tóc, màu da. Đổi số lượng thì sửa cả LOOK trong khach/src/index.js. */
+/** Kiểu tóc, màu áo, màu tóc, màu da. Đổi số lượng thì sửa cả LOOK trong khach/src/ten.js. */
 export type Pick4 = [number, number, number, number];
 export const LOOKS = {
   style: ['Tóc ngắn', 'Tóc dài', 'Búi tóc', 'Đội mũ'],

@@ -20,7 +20,8 @@ const nav = [
   ['bio', 'UserRound', 'Tiểu sử'],
   ['contact', 'MessageCircle', 'Liên hệ'],
   ['guests', 'Users', 'Khách'],
-] as const;
+  ['door', 'Gamepad2', 'Chơi game', 'Game'],
+] as const satisfies readonly (readonly [string, string, string, string?])[];
 ---
 
 <!doctype html>
@@ -151,8 +152,8 @@ const nav = [
       <div id="dots" class="hud" aria-hidden="true"></div>
 
       <nav id="nav" class="hud" aria-label="Các góc trong phòng">
-        {nav.map(([id, icon, name]) => (
-          <button type="button" data-go={id}>
+        {nav.map(([id, icon, name, short]) => (
+          <button type="button" data-go={id} data-short={short} aria-label={name}>
             <Icon name={icon} size={20} />
             <span>{name}</span>
           </button>

@@ -1,5 +1,5 @@
 {
-  // Dịch vụ nhỏ nằm cạnh trang chính: chỉ nhận đường dẫn /api/khach, mọi trang khác vẫn do Pages phục vụ.
+  // Dịch vụ nhỏ nằm cạnh trang chính: chỉ nhận đường dẫn /api/khach và /api/game, mọi trang khác vẫn do Pages phục vụ.
   "name": "tuanmentor-khach",
   "main": "src/index.js",
   "compatibility_date": "2026-09-01",
@@ -10,7 +10,17 @@
   "routes": [
     { "pattern": "tuanmentor.com/api/khach", "zone_name": "tuanmentor.com" },
     { "pattern": "www.tuanmentor.com/api/khach", "zone_name": "tuanmentor.com" },
+    { "pattern": "tuanmentor.com/api/game", "zone_name": "tuanmentor.com" },
+    { "pattern": "www.tuanmentor.com/api/game", "zone_name": "tuanmentor.com" },
   ],
-  "durable_objects": { "bindings": [{ "name": "SO_KHACH", "class_name": "SoKhach" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SoKhach"] }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "SO_KHACH", "class_name": "SoKhach" },
+      { "name": "PHONG_GAME", "class_name": "PhongGame" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["SoKhach"] },
+    { "tag": "v2", "new_sqlite_classes": ["PhongGame"] },
+  ],
 }

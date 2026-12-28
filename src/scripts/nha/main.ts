@@ -11,7 +11,7 @@ import { dropKey, load, openBook, randomPick, save, takeKey, toLook } from './gu
 import type { Place } from './guest';
 import { answer } from './guide';
 import { drawWet, loadFont } from './kit';
-import { buildOffice, HOME_X, LINKS } from './office';
+import { buildOffice, HOME_X, LINKS, SPOT } from './office';
 import { live, PANELS } from './panels';
 import { collide, findPath } from './path';
 import type { Pt } from './path';
@@ -142,6 +142,17 @@ async function boot() {
   } | null = null;
   /** Đang bước khỏi sô pha: `t` từ 0 đến 1. */
   let out: { x: number; z: number; to: [number, number]; t: number } | null = null;
+  /** Cửa sang phòng game: chỗ đứng trước cửa, và khoảng cách để cửa mở hoặc bước vào được. */
+  const DOOR = {
+    x: HOME_X + SPOT.door.x + Math.sin(SPOT.door.ry) * 1.45,
+    z: SPOT.door.z + Math.cos(SPOT.door.ry) * 1.45,
+    near: 1.5,
+  };
+  /** Khách đang đứng trước cửa, hoặc đang đi tới đó. */
+  let gate = false;
+  let bound = false;
+  /** Đang bước qua cửa: `t` từ 0 đến 1. */
+  let pass: { x: number; z: number; t: number } | null = null;
   /** Ghế bàn máy đã kéo vào bao nhiêu. */
   let chair = 0;
   /** Vận tốc theo phương đứng khi nhảy. */
@@ -187,6 +198,7 @@ async function boot() {
     if (r.go) setChat(false);
     if (r.go === 'front') void leave();
     else if (r.go === 'all') overview();
+    else if (r.go === 'door') goDoor(true);
     else if (r.go) visit(r.go);
     say(r.text);
   };
@@ -224,7 +236,7 @@ async function boot() {
     prompt.classList.toggle('quiet', at?.id === 'guests');
     if (at) prompt.textContent = at.open;
     for (const b of nav) {
-      if (b.dataset.go === at?.id) b.setAttribute('aria-current', 'true');
+      if (b.dataset.go === (gate ? 'door' : at?.id)) b.setAttribute('aria-current', 'true');
       else b.removeAttribute('aria-current');
       b.classList.toggle('seen', seen.has(b.dataset.go!));
     }
@@ -238,15 +250,57 @@ async function boot() {
   };
   const walkTo = (p: Pt) => {
     stand();
+    bound = false;
     path = findPath(office!, { x: pos.x, z: pos.z }, p);
   };
+  const atDoor = () =>
+    inside && !at && !seat && !pos.y && Math.hypot(pos.x - DOOR.x, pos.z - DOOR.z) < DOOR.near;
+  /** Tới trước cửa phòng game; đang đứng sẵn ở đó thì bước vào luôn. */
+  const goDoor = (quiet = false) => {
+    if (busy || !inside || panel.open) return;
+    if (atDoor()) return void through();
+    at = null;
+    part = 0;
+    walkTo(DOOR);
+    bound = true;
+    if (still) snap = true;
+    if (quiet) return;
+    say(
+      `Đây là cửa sang phòng game bắn súng. ${touch ? 'Bấm Vào phòng game' : 'Bấm E'} để vào chơi cùng mọi người.`,
+    );
+  };
+  /** Bước qua cửa rồi sang trang /game. */
+  const through = async () => {
+    busy = true;
+    path = [];
+    save(saved);
+    paint();
+    if (!still) {
+      pass = { x: pos.x, z: pos.z, t: 0 };
+      await wait(650);
+    }
+    host.classList.add('fade');
+    await wait(380);
+    // bấm Back ở phòng game thì về đúng trước cửa này
+    history.replaceState(null, '', '#cua');
+    location.href = '/game';
+  };
+  // trình duyệt giữ nguyên trang lúc rời đi: mở lại thì dựng lại từ đầu
+  addEventListener(
+    'pageshow',
+    (e) => e.persisted && host.classList.contains('fade') && location.reload(),
+  );
   function overview() {
     if (busy) return;
+    // đang ở cửa thì phải bước ra giữa phòng mới thấy toàn cảnh
+    const away = gate || atDoor();
     at = null;
     part = 0;
     yaw = 0;
     path = [];
+    bound = false;
     stand();
+    if (away) walkTo({ x: HOME_X, z: 0.6 });
     if (still) snap = true;
     paint();
   }
@@ -280,6 +334,7 @@ async function boot() {
   const rest = () => {
     if (!inside || busy || panel.open) return;
     if (seat) return overview();
+    if (atDoor()) return void through();
     const s = free();
     if (!s) return;
     path = [];
@@ -294,7 +349,11 @@ async function boot() {
     busy = true;
     office!.desk.wake();
   }
-  nav.forEach((b) => (b.onclick = () => visit(b.dataset.go as Station['id'])));
+  nav.forEach(
+    (b) =>
+      (b.onclick = () =>
+        b.dataset.go === 'door' ? goDoor() : visit(b.dataset.go as Station['id'])),
+  );
   /** Vuốt ngang: sang phần kế, hết phần thì sang góc kế. */
   const swipe = (d: number) => {
     if (busy) return;
@@ -347,15 +406,17 @@ async function boot() {
     busy = false;
     paint();
   };
-  const enter = async () => {
+  /** Vào phòng: từ cửa chính, hoặc từ phòng game quay về (`back`). */
+  const enter = async (back = false) => {
     busy = true;
     stand();
     await swap('play', () => {
-      pos.set(HOME_X, 0, 2.7);
-      me.root.rotation.y = Math.PI;
-      bip.root.position.set(HOME_X + 1.5, 1.9, 0.6);
+      if (back) pos.set(DOOR.x, 0, DOOR.z);
+      else pos.set(HOME_X, 0, 2.7);
+      me.root.rotation.y = back ? SPOT.door.ry : Math.PI;
+      bip.root.position.set(pos.x + 1.5, 1.9, back ? pos.z : 0.6);
     });
-    walkTo({ x: HOME_X, z: 0.6 });
+    if (!back) walkTo({ x: HOME_X, z: 0.6 });
     const how = touch
       ? 'Chạm xuống sàn để đi, tới gần ghế thì bấm Ngồi xuống'
       : 'Bấm xuống sàn hoặc dùng phím mũi tên để đi, phím cách để nhảy, tới gần ghế bấm E để ngồi';
@@ -640,6 +701,7 @@ async function boot() {
       e.preventDefault();
       if (!e.repeat) rest();
     } else if (e.key === 'Escape') overview();
+    else if (e.key === '7') goDoor();
     else if (/^[1-6]$/.test(e.key)) visit(STATIONS[Number(e.key) - 1]!.id);
   });
   el('jump').onclick = jump;
@@ -647,7 +709,16 @@ async function boot() {
   sitBtn.onclick = rest;
   /** Mời ngồi khi đứng gần ghế, mời đứng dậy khi đang ngồi. */
   const invite = () => {
-    const text = !inside || busy || at ? '' : seat ? 'Đứng dậy' : free() ? 'Ngồi xuống' : '';
+    const text =
+      !inside || busy || at
+        ? ''
+        : seat
+          ? 'Đứng dậy'
+          : atDoor()
+            ? 'Vào phòng game'
+            : free()
+              ? 'Ngồi xuống'
+              : '';
     if (sitBtn.hidden !== !text) sitBtn.hidden = !text;
     const label = sitBtn.lastElementChild!;
     if (text && label.textContent !== text) label.textContent = text;
@@ -678,7 +749,7 @@ async function boot() {
     const first = hits[0];
     if (!first) return null;
     const h = office!.hot.find((x) => x.mesh === first.object)!;
-    return { station: h.station as Station['id'], item: h.item };
+    return { station: h.station as Station['id'] | 'door', item: h.item };
   };
   /** Kênh liên hệ hoặc dịch vụ đang được trỏ vào, thuộc góc đang xem. */
   let hover = -1;
@@ -721,6 +792,7 @@ async function boot() {
       return;
     }
     const hit = aim(e);
+    if (hit?.station === 'door') return goDoor();
     if (hit) {
       const link = at?.id === 'contact' ? LINKS[hit.item ?? -1] : undefined;
       if (link) {
@@ -781,6 +853,7 @@ async function boot() {
     if (!panel.open && !busy && (mx || my)) {
       stand();
       path = [];
+      bound = false;
       if (at) {
         at = null;
         paint();
@@ -803,6 +876,10 @@ async function boot() {
       pos.x = out.x + (out.to[0] - out.x) * out.t;
       pos.z = out.z + (out.to[1] - out.z) * out.t;
       if (out.t === 1) out = null;
+    } else if (pass) {
+      pass.t = Math.min(1, pass.t + dt * 1.3);
+      pos.x = pass.x + (HOME_X + SPOT.door.x - pass.x) * pass.t;
+      pos.z = pass.z + (SPOT.door.z - pass.z) * pass.t;
     } else if (!seat) collide(room, pos, 0.42);
     const real = Math.hypot(pos.x - bx, pos.z - bz) / Math.max(dt, 1e-4);
     if (path.length && real < 0.4) {
@@ -813,7 +890,9 @@ async function boot() {
       me.root.rotation.y = turn(me.root.rotation.y, Math.atan2(v.x, v.z), Math.min(1, dt * 11));
     else if (at && !path.length)
       me.root.rotation.y = turn(me.root.rotation.y, at.face, Math.min(1, dt * 7));
-    me.walk(speed, dt);
+    if (pass)
+      me.root.rotation.y = turn(me.root.rotation.y, SPOT.door.ry + Math.PI, Math.min(1, dt * 11));
+    me.walk(pass ? 3 : speed, dt);
     if (rush || pos.y > 0) {
       rush -= dt * 16;
       pos.y = Math.max(0, pos.y + rush * dt);
@@ -849,6 +928,16 @@ async function boot() {
       const k = THREE.MathUtils.damp(chair, peers.taken(DESK.id) ? 1 : 0, 6, dt);
       if (Math.abs(k - chair) > 1e-4) room.desk.pull((chair = k));
     }
+
+    // cửa phòng game mở khi khách tới gần; ra xa hơn một chút mới tính là rời đi
+    if (bound && !path.length) bound = false;
+    const by = Math.hypot(pos.x - DOOR.x, pos.z - DOOR.z);
+    const here = !!pass || (!at && !seat && (bound || by < (gate ? 2.4 : DOOR.near)));
+    if (here !== gate) {
+      gate = here;
+      paint();
+    }
+    room.door.open(!!pass || by < 2.4);
 
     // Bíp bay tới chỗ của mình ở từng góc, còn lại bay cạnh vai khách
     if (at) want.set(...at.bip);
@@ -938,6 +1027,12 @@ async function boot() {
         const drop = d * HALF * (tallScreen() ? 0.16 : shortScreen() ? 0 : 0.07);
         want.y -= drop;
         wantLook.y -= drop;
+      } else if (gate) {
+        // nhìn chéo vào cửa, khách đứng quay lưng ở phía trước
+        const d = Math.max(4.6 / (2 * HALF * camera.aspect), 5 / (2 * HALF));
+        const a = SPOT.door.ry - 0.42;
+        wantLook.set(HOME_X + SPOT.door.x + 0.8, 1.75, SPOT.door.z);
+        want.set(wantLook.x + Math.sin(a) * d, 2.5, wantLook.z + Math.cos(a) * d);
       } else {
         yaw = Math.min(0.32, Math.max(-0.32, yaw));
         // màn hình dọc: đứng gần hơn để căn phòng lấp đầy, không hở khoảng tối trên trần
@@ -1035,9 +1130,11 @@ async function boot() {
     frames = 0;
     floorAt = now;
   };
-  // trang chủ dẫn tới /nha#phong (tạo nhân vật rồi vào) hoặc /nha#services, #contact... (thẳng một góc)
+  // trang chủ dẫn tới /nha#phong (tạo nhân vật rồi vào) hoặc /nha#services, #contact... (thẳng một góc);
+  // phòng game dẫn về /nha#cua (đứng trước cửa)
   const goal = location.hash.slice(1);
-  const direct = STATIONS.some((s) => s.id === goal);
+  const back = goal === 'cua';
+  const direct = back || STATIONS.some((s) => s.id === goal);
   await renderer.compileAsync(scene, camera).catch(() => {});
   step(0.016);
   draw(true);
@@ -1053,10 +1150,10 @@ async function boot() {
       me.name(saved.name);
       void book.join(saved);
     }
-    await enter();
+    await enter(back);
     // ảnh tĩnh của trang chủ tan dần, để lộ căn phòng thật
     document.documentElement.classList.remove('direct');
-    setTimeout(() => visit(goal as Station['id']), still ? 0 : 700);
+    if (!back) setTimeout(() => visit(goal as Station['id']), still ? 0 : 700);
   } else if (goal === 'phong') {
     await make();
     document.documentElement.classList.remove('guest');
@@ -1067,6 +1164,7 @@ async function boot() {
       __nha: {
         visit,
         overview,
+        goDoor,
         /** Vào thẳng phòng, bỏ qua bước tạo nhân vật. */
         enter,
         /** Đặt nội dung bảng khách khi ghi ảnh. */
@@ -1111,6 +1209,7 @@ async function boot() {
             inside,
             busy,
             at: at?.id,
+            gate,
             part,
             path: path.length,
             x: pos.x - HOME_X,
