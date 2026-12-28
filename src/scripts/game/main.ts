@@ -25,7 +25,7 @@ import { buildEffects, buildSound } from './effects';
 import { connect } from './net';
 import type { Line, Lost, News, Score, Spot } from './net';
 import { buildCrowd } from './players';
-import { buildBombs, buildPacks } from './weapons';
+import { buildBombs, buildGuide, buildPacks } from './weapons';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const host = el('game');
@@ -68,6 +68,7 @@ async function boot() {
   const sound = buildSound();
   const crowd = buildCrowd(scene, !low);
   const bombs = buildBombs(scene);
+  const guide = buildGuide(scene);
   const packs = buildPacks(scene, still);
 
   const composer = new EffectComposer(
@@ -128,6 +129,9 @@ async function boot() {
   let cut = 0;
   let left = BOMB.count;
   let threw = 0;
+  /** Đang giữ nút để ngắm bom. */
+  let arming = false;
+  let landing: number[] = [];
   /** Mức phóng to của súng ngắm, 0 đến 1; và máy quay đang rung vì bom nổ gần. */
   let near = 0;
   let shake = 0;
@@ -293,7 +297,10 @@ async function boot() {
         paintAmmo();
       },
       knife: () => stab(performance.now()),
-      bomb: () => toss(performance.now()),
+      bomb(step) {
+        if (step === 'nem' && arming) toss(performance.now());
+        arming = step === 'ngam';
+      },
     },
   );
   document.querySelectorAll<HTMLInputElement>('input[name=gun]').forEach((box) => {
@@ -347,7 +354,7 @@ async function boot() {
     ammo = GUNS[gun]!.clip;
     loaded = next = asked = cut = threw = 0;
     left = BOMB.count;
-    blade = c.zoom = false;
+    blade = c.zoom = arming = false;
     put(el('gun-note'), '');
     paintLife();
     paintAmmo();
@@ -634,8 +641,9 @@ async function boot() {
     tell();
     line!.stab(c.yaw, c.pitch, Math.round(line!.now() - LAG));
   };
+  const canToss = (now: number) => ready() && left > 0 && now >= threw + BOMB.gap;
   const toss = (now: number) => {
-    if (!ready() || left < 1 || now < threw + BOMB.gap) return;
+    if (!canToss(now)) return;
     threw = now;
     const s = sight();
     sound.toss();
@@ -683,8 +691,15 @@ async function boot() {
     crowd.pose(mine, [pos.x, pos.y, pos.z, c.yaw, c.pitch], speed, dt);
     // vòng che nhìn từ bên trong thì chắn hết màn hình
     mine.shield.visible = false;
+    guide.hide();
     // máy quay bị ép sát tường thì ẩn nhân vật cho khỏi che
     if (film() < 0.9) mine.body.root.visible = false;
+    if (arming && canToss(now)) {
+      // làm tròn giống máy chủ để chỗ ngắm đúng là chỗ nổ
+      const cm = (v: number) => Math.round(v * 100) / 100;
+      const s = sight();
+      landing = guide.show([cm(pos.x), cm(pos.y + BODY.eye), cm(pos.z)], [cm(s.yaw), cm(s.pitch)]);
+    }
     el('cross').hidden = !!back;
     if (!back) {
       const s = sight();
@@ -761,6 +776,8 @@ async function boot() {
             blade,
             left,
             near,
+            arming,
+            landing,
             ammo,
             back,
             resting,

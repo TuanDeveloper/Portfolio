@@ -114,6 +114,56 @@ export function buildBombs(scene: THREE.Scene) {
   };
 }
 
+/** Đường ngắm bom: chuỗi chấm theo đường bay, và vòng tròn trên sàn đúng bằng tầm nổ. */
+export function buildGuide(scene: THREE.Scene) {
+  /** Cách mấy bước bay thì đặt một chấm. */
+  const GAP = 4;
+  const steps = Math.round(BOMB.fuse / 1000 / FLY);
+  const flat = (color: number, opacity: number) =>
+    new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false });
+  const dots = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.055, 10, 8),
+    flat(0xffd08a, 0.95),
+    Math.floor(steps / GAP),
+  );
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(BOMB.wide - 0.1, BOMB.wide, 64).rotateX(-Math.PI / 2),
+    flat(0xff7a3d, 0.9),
+  );
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(BOMB.wide, 64).rotateX(-Math.PI / 2),
+    flat(0xff7a3d, 0.16),
+  );
+  const heart = new THREE.Mesh(new THREE.SphereGeometry(BOMB.r, 16, 12), flat(0xff7a3d, 1));
+  const group = new THREE.Group();
+  group.add(dots, ring, disc, heart);
+  group.visible = false;
+  dots.frustumCulled = false;
+  scene.add(group);
+  const spot = new THREE.Matrix4();
+  return {
+    hide: () => (group.visible = false),
+    /** Vẽ đường bay nếu ném ngay lúc này; trả về chỗ bom sẽ nổ. */
+    show(eye: number[], d: [number, number]) {
+      const b = toss(eye, aim(...d));
+      for (let i = 1; i <= steps; i++) {
+        fly(b);
+        if (i % GAP) continue;
+        // mấy chấm đầu nằm sát mặt nhân vật thì thu nhỏ cho khỏi vướng
+        const k = Math.min(1, i / 16);
+        spot.makeScale(k, k, k).setPosition(b.p[0]!, b.p[1]!, b.p[2]!);
+        dots.setMatrixAt(i / GAP - 1, spot);
+      }
+      dots.instanceMatrix.needsUpdate = true;
+      heart.position.set(b.p[0]!, b.p[1]!, b.p[2]!);
+      ring.position.set(b.p[0]!, 0.05, b.p[2]!);
+      disc.position.set(b.p[0]!, 0.04, b.p[2]!);
+      group.visible = true;
+      return b.p;
+    },
+  };
+}
+
 /** Hộp hồi máu ở các chỗ cố định. */
 export function buildPacks(scene: THREE.Scene, still: boolean) {
   const shell = new RoundedBoxGeometry(0.52, 0.42, 0.52, 3, 0.07);

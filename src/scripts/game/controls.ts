@@ -25,7 +25,8 @@ export function buildControls(
     /** Cầm dao (`true`) hoặc cầm súng. */
     hold: (knife: boolean) => void;
     knife: () => void;
-    bomb: () => void;
+    /** Bắt đầu ngắm bom, thả tay để ném, hoặc bỏ không ném nữa. */
+    bomb: (step: 'ngam' | 'nem' | 'bo') => void;
   },
 ) {
   const keys = new Set<string>();
@@ -91,6 +92,7 @@ export function buildControls(
     },
     stop() {
       const was = c.active;
+      on.bomb('bo');
       c.active = c.fire = c.hop = c.zoom = false;
       keys.clear();
       drop();
@@ -127,7 +129,7 @@ export function buildControls(
     else if (e.code === 'Digit2') on.hold(true);
     else if (e.code === 'KeyF') on.knife();
     else if (e.code === 'KeyG') {
-      if (!e.repeat) on.bomb();
+      if (!e.repeat) on.bomb('ngam');
     } else if (e.code === 'Tab') on.score(true);
     else if (MOVE[e.code]) keys.add(e.code);
     else return;
@@ -135,6 +137,7 @@ export function buildControls(
   });
   addEventListener('keyup', (e) => {
     keys.delete(e.code);
+    if (e.code === 'KeyG') on.bomb('nem');
     if (e.code === 'Space') c.hop = false;
     if (e.code === 'Tab') on.score(false);
   });
@@ -168,7 +171,7 @@ export function buildControls(
     pad.classList.remove('on');
   };
   const drags = new Map<number, [number, number]>();
-  const onLook = (el: HTMLElement, down?: () => void, up?: () => void) => {
+  const onLook = (el: HTMLElement, down?: () => void, up?: (lost: boolean) => void) => {
     el.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' || !c.active) return;
       fingers = true;
@@ -184,7 +187,7 @@ export function buildControls(
       drags.set(e.pointerId, [e.clientX, e.clientY]);
     });
     const end = (e: PointerEvent) => {
-      if (drags.delete(e.pointerId)) up?.();
+      if (drags.delete(e.pointerId)) up?.(e.type === 'pointercancel');
     };
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
@@ -203,7 +206,11 @@ export function buildControls(
   );
   onLook(buttons.load, () => on.load());
   onLook(buttons.knife, () => on.knife());
-  onLook(buttons.bomb, () => on.bomb());
+  onLook(
+    buttons.bomb,
+    () => on.bomb('ngam'),
+    (lost) => on.bomb(lost ? 'bo' : 'nem'),
+  );
   onLook(buttons.zoom, () => (c.zoom = !c.zoom));
 
   const REACH = 52;
