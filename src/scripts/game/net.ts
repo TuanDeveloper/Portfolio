@@ -25,8 +25,13 @@ export interface Ray {
   hit: number;
 }
 type How = 'sung' | 'dao' | 'bom';
-/** id, chỗ đứng, máu, đang được che. */
-export type Row = [number, ...Spot, number, 0 | 1];
+/** Vật phẩm mạnh ở giữa sân: số thứ tự trong POWERS và lúc xuất hiện (giờ máy chủ). */
+export interface Gift {
+  kind: number;
+  at: number;
+}
+/** id, chỗ đứng, máu, dấu hiệu (1 đang được che, 2 gấp đôi sát thương, 4 có khiên, 8 chạy nhanh; cộng lại). */
+export type Row = [number, ...Spot, number, number];
 export type News =
   | {
       t: 'chao';
@@ -39,6 +44,7 @@ export type News =
       score: Score[];
       /** Lúc từng hộp máu có lại, 0 là đang có. */
       packs: number[];
+      gift: Gift;
       /** Số thứ tự trong MAPS. */
       map: number;
     }
@@ -52,7 +58,18 @@ export type News =
   | { t: 'bom'; n: number; id: number; p: V3; d: [number, number]; at: number; left: number }
   | { t: 'no'; n: number; p: V3 }
   | { t: 'mau'; i: number; id: number; hp: number; back: number }
-  | { t: 'trung'; id: number; by: number; hp: number; how: How; head?: 1 }
+  | { t: 'qua'; id: number; kind: number; until: number; gift: Gift }
+  | {
+      t: 'trung';
+      id: number;
+      by: number;
+      hp: number;
+      how: How;
+      head?: 1;
+      /** Khiên vừa đỡ bao nhiêu và còn lại bao nhiêu. */
+      soak?: number;
+      armor?: number;
+    }
   | { t: 'ha'; id: number; by: number; back: number; how: How }
   | { t: 'diem'; score: Score[] }
   | {
@@ -62,6 +79,7 @@ export type News =
       now: number;
       score: Score[];
       packs: number[];
+      gift: Gift;
       map: number;
     }
   | { t: 'nap'; id: number; ms: number };

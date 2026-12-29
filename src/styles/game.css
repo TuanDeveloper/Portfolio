@@ -226,6 +226,41 @@
 #feed .mine {
   background: #7a2c17;
 }
+/* vật phẩm mạnh đang có, ngay dưới đồng hồ; màu trùng với vật phẩm trên sân */
+#powers {
+  top: calc(var(--top) + 3.1rem);
+  left: 50%;
+  display: flex;
+  gap: 0.4rem;
+  translate: -50% 0;
+  pointer-events: none;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+#powers > span {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid var(--tone);
+  border-radius: 1rem;
+  background: var(--glass);
+  padding: 0.12rem 0.6rem;
+}
+#powers > [hidden] {
+  display: none;
+}
+#powers svg {
+  color: var(--tone);
+}
+#twice {
+  --tone: #ff7aa6;
+}
+#armor {
+  --tone: #7db3ff;
+}
+#fast {
+  --tone: #ffe14f;
+}
 #say {
   top: 27%;
   left: 50%;

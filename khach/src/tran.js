@@ -18,6 +18,8 @@ import {
   MAPS,
   MOVE,
   PAD,
+  POWER,
+  POWERS,
   rayBody,
   scatter,
   SWAP,
@@ -43,6 +45,8 @@ const BACK = 400;
 /** Nới tốc độ cho mạng chập chờn, và quãng đường dồn lại được tối đa sau một lần khựng (m). */
 const SLACK = 1.15;
 const BURST = 4;
+/** Hết giờ chạy nhanh rồi vẫn nới thêm chừng này, vì đồng hồ của trình duyệt chậm hơn vì đường truyền (ms). */
+const LATE = 500;
 const HOP = MOVE.jump ** 2 / (2 * MOVE.fall);
 /** Bệ nhảy hất cao tới đâu (m). */
 const FLING = PAD.push ** 2 / (2 * MOVE.fall);
@@ -92,13 +96,15 @@ export class Tran {
   /** Bom đang bay, và lúc từng hộp máu có lại (0 là đang có). */
   bombs = [];
   packs = [];
+  /** Vật phẩm mạnh sắp hoặc đang có ở giữa sân: loại (số thứ tự trong POWERS) và lúc xuất hiện. */
+  gift = { kind: 0, at: 0 };
 
   /** `first` là số thứ tự bản đồ của trận đầu tiên, các trận sau lần lượt theo MAPS. */
   constructor(out, random = Math.random, first = 0) {
     this.out = out;
     this.random = random;
     this.no = (first + MAPS.length - 1) % MAPS.length;
-    this.clean();
+    this.clean(0);
   }
   get map() {
     return MAPS[this.no];
@@ -108,7 +114,14 @@ export class Tran {
     return [...this.people.values()].filter((p) => !p.bot).length;
   }
   face = ({ id, name, look, bot, gun }) => ({ id, name, look, bot, gun });
-  clock = (now) => ({ phase: this.phase, ends: this.ends, now, packs: this.packs, map: this.no });
+  clock = (now) => ({
+    phase: this.phase,
+    ends: this.ends,
+    now,
+    packs: this.packs,
+    gift: this.gift,
+    map: this.no,
+  });
   score = () =>
     [...this.people.values()]
       .map(({ id, kills, deaths }) => ({ id, kills, deaths }))
@@ -122,7 +135,7 @@ export class Tran {
       this.phase = 'dau';
       this.ends = now + RULES.play;
       this.last = now;
-      this.go();
+      this.go(now);
     }
     const p = this.add(name, look, false, now, gunNo(gun));
     this.crowd(now);
@@ -142,15 +155,16 @@ export class Tran {
       p.id,
     );
   }
-  /** Dọn bom và bày lại hộp máu. */
-  clean() {
+  /** Dọn bom, bày lại hộp máu và hẹn giờ vật phẩm mạnh. */
+  clean(now) {
     this.bombs = [];
     this.packs = this.map.packs.map(() => 0);
+    this.gift = { kind: this.gift.kind, at: now + POWER.first };
   }
   /** Sang bản đồ kế tiếp. */
-  go() {
+  go(now) {
     this.no = (this.no + 1) % MAPS.length;
-    this.clean();
+    this.clean(now);
   }
   /** Chọn súng: có tác dụng từ lần hồi sinh sau. */
   pick(id, gun) {
@@ -215,6 +229,10 @@ export class Tran {
       base: 0,
       // đang bay vì bệ nhảy hất
       flung: false,
+      // vật phẩm mạnh: gấp đôi sát thương và chạy nhanh tới lúc nào, khiên còn đỡ được bao nhiêu máu
+      twice: 0,
+      fast: 0,
+      armor: 0,
       told: 0,
       trail: [],
       // robot: điểm đang tới, điểm vừa rời, mục tiêu và lúc nhìn thấy
@@ -241,7 +259,8 @@ export class Tran {
       num(to[4], 1.5);
     if (!ok) return;
     const [x, y, z, yaw, pitch] = to;
-    p.run = Math.min(BURST, p.run + ((now - p.moved) / 1000) * MOVE.speed * SLACK);
+    const speed = MOVE.speed * (p.fast && now < p.fast + LATE ? POWER.quick : 1);
+    p.run = Math.min(BURST, p.run + ((now - p.moved) / 1000) * speed * SLACK);
     p.moved = now;
     const d = Math.hypot(x - p.x, z - p.z);
     const floor = this.map.under(x, z, BODY.r + 0.05, y + 0.05);
@@ -400,15 +419,26 @@ export class Tran {
     this.out({ t: 'ban', id: p.id, ...first, ammo: p.ammo, ...(more.length && { more }) });
     for (const [q, n] of hurt) this.wound(q, p.id, n, now, 'sung', heads.has(q));
   }
-  /** Trừ máu; hết máu thì tính điểm cho người đánh, tự hạ mình thì không. */
+  /** Trừ khiên trước rồi tới máu; hết máu thì tính điểm cho người đánh, tự hạ mình thì không. */
   wound(q, by, hurt, now, how, head = false) {
     if (now < q.safe) return;
-    q.hp = Math.max(0, q.hp - hurt);
-    this.out({ t: 'trung', id: q.id, by, hp: q.hp, how, ...(head && { head: 1 }) });
+    const p = this.people.get(by);
+    const full = p && p !== q && now < p.twice ? hurt * POWER.twice : hurt;
+    const soak = Math.min(q.armor, full);
+    q.armor -= soak;
+    q.hp = Math.max(0, q.hp - full + soak);
+    this.out({
+      t: 'trung',
+      id: q.id,
+      by,
+      hp: q.hp,
+      how,
+      ...(head && { head: 1 }),
+      ...(soak && { soak, armor: q.armor }),
+    });
     if (q.hp) return;
     q.deaths++;
     q.back = now + RULES.dead;
-    const p = this.people.get(by);
     if (p && p !== q) {
       p.kills++;
       if (!p.bot && p.hp > 0) p.hp = Math.min(RULES.hp, p.hp + RULES.prize);
@@ -439,19 +469,38 @@ export class Tran {
         if (now >= p.back) this.spawn(p, now);
       } else if (p.bot) this.think(p, dt, now);
     }
-    for (const p of this.people.values()) this.heal(p, now);
+    for (const p of this.people.values()) {
+      this.heal(p, now);
+      this.take(p, now);
+    }
     const list = [];
     for (const p of this.people.values()) {
       if (p.hp > 0) {
         p.trail.push({ at: now, p: [p.x, p.y, p.z] });
         while (p.trail[0].at < now - BACK - 100) p.trail.shift();
       }
-      list.push([p.id, ...this.place(p), p.hp, now < p.safe ? 1 : 0]);
+      list.push([p.id, ...this.place(p), p.hp, this.marks(p, now)]);
     }
     this.out({ t: 'n', at: now, list });
     return [...this.people.values()]
       .filter((p) => !p.bot && now - p.seen > RULES.idle)
       .map((p) => p.id);
+  }
+  /** Dấu hiệu để người khác thấy, cộng lại: 1 đang được che, 2 gấp đôi sát thương, 4 có khiên, 8 chạy nhanh. */
+  marks = (p, now) =>
+    (now < p.safe ? 1 : 0) + (now < p.twice ? 2 : 0) + (p.armor ? 4 : 0) + (now < p.fast ? 8 : 0);
+  /** Lên tới vật phẩm mạnh thì được dùng ngay; robot không lấy. */
+  take(p, now) {
+    const { kind, at } = this.gift;
+    const [x, y, z] = this.map.gift;
+    if (p.bot || p.hp <= 0 || this.phase !== 'dau' || now < at) return;
+    if (Math.hypot(p.x - x, p.z - z) >= POWER.near || Math.abs(p.y - y) > 1) return;
+    const until = now + POWER.last;
+    if (kind === 0) p.twice = until;
+    else if (kind === 1) p.armor = POWER.armor;
+    else p.fast = until;
+    this.gift = { kind: (kind + 1) % POWERS.length, at: now + POWER.back };
+    this.out({ t: 'qua', id: p.id, kind, until, gift: this.gift });
   }
   /** Đứng lên hộp máu khi đang bị thương thì được hồi. */
   heal(p, now) {
@@ -469,8 +518,8 @@ export class Tran {
     const over = this.phase === 'dau';
     this.phase = over ? 'nghi' : 'dau';
     this.ends = now + (over ? RULES.rest : RULES.play);
-    if (over) this.clean();
-    else this.go();
+    if (over) this.clean(this.ends);
+    else this.go(now);
     this.out({ t: 'tran', ...this.clock(now), score: this.score() });
     if (over) return;
     for (const p of this.people.values()) Object.assign(p, { kills: 0, deaths: 0, hp: 0 });

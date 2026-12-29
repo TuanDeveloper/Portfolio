@@ -4,6 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { aim, BOMB, FLY, PAD, toss } from '../../../khach/src/san.js';
 import { pool } from '../nha/kit';
 import type { San } from './arena';
+import type { Gift } from './net';
 
 const WHITE = 0xe4e9f7;
 const DARK = 0x1a2350;
@@ -11,6 +12,8 @@ const GREEN = 0x5ff0a8;
 const VIOLET = 0xb06bff;
 /** Màu vạch sáng để phân biệt súng từ xa. */
 export const GLOW = [0x4fe0ff, 0xffc14f, 0xff7a3d, 0xc58bff];
+/** Màu của từng vật phẩm mạnh, theo thứ tự POWERS trong khach/src/san.js. */
+export const POWER_GLOW = [0xff4f8b, 0x5a9dff, 0xffe14f];
 /** Đầu nòng cách vai bao xa. */
 export const TIP = [0.95, 0.82, 0.92, 1.28];
 
@@ -295,6 +298,92 @@ export function buildPads(scene: THREE.Scene, still: boolean, list: number[][]) 
           w.material.opacity = (1 - k) * (0.55 + s.hit * 0.45);
         });
       }
+    },
+  };
+}
+
+/** Hình của từng vật phẩm mạnh: tia sét, cái khiên, hai mũi tên. */
+const SIGNS = [
+  [
+    [
+      [0.1, 0.45],
+      [-0.28, -0.06],
+      [-0.02, -0.06],
+      [-0.1, -0.45],
+      [0.28, 0.08],
+      [0.02, 0.08],
+    ],
+  ],
+  [
+    [
+      [0, 0.42],
+      [0.34, 0.28],
+      [0.32, -0.08],
+      [0, -0.44],
+      [-0.32, -0.08],
+      [-0.34, 0.28],
+    ],
+  ],
+  [-0.16, 0.2].map((x) => [
+    [x - 0.2, 0.34],
+    [x + 0.02, 0.34],
+    [x + 0.24, 0],
+    [x + 0.02, -0.34],
+    [x - 0.2, -0.34],
+    [x + 0.02, 0],
+  ]),
+];
+/** Vật phẩm mạnh giữa sân, có cột sáng để ở đâu cũng thấy. */
+export function buildGift(scene: THREE.Scene, still: boolean) {
+  const g = new THREE.Group();
+  const signs = SIGNS.map((parts, i) => {
+    const shapes = parts.map((p) => new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))));
+    const geo = new THREE.ExtrudeGeometry(shapes, {
+      depth: 0.12,
+      bevelThickness: 0.03,
+      bevelSize: 0.03,
+      bevelSegments: 2,
+    }).translate(0, 0, -0.06);
+    const m = new THREE.Mesh(geo, light(POWER_GLOW[i]!, 1.2));
+    m.scale.setScalar(1.4);
+    g.add(m);
+    return m;
+  });
+  const ray = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.1, 0.2, 9, 20, 1, true).translate(0, 6.3, 0),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.09,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  const halo = pool(0xffffff, 1.5, 0, 0, 0.6);
+  g.add(ray, halo);
+  g.visible = false;
+  scene.add(g);
+  let next: Gift | null = null;
+  return {
+    /** Đặt cái kế tiếp ở `spot`; tới giờ thì tự hiện. */
+    set(gift: Gift, spot: number[], now: number) {
+      next = gift;
+      g.position.set(spot[0]!, spot[1]!, spot[2]!);
+      const color = POWER_GLOW[gift.kind]!;
+      ray.material.color.set(color);
+      (halo.material as THREE.MeshBasicMaterial).color.set(color).multiplyScalar(0.6);
+      signs.forEach((m, i) => (m.visible = i === gift.kind));
+      g.visible = now >= gift.at;
+    },
+    /** `now` là giờ máy chủ. Trả về loại vừa xuất hiện, hoặc -1. */
+    tick(now: number) {
+      if (!next) return -1;
+      const was = g.visible;
+      g.visible = now >= next.at;
+      const m = signs[next.kind]!;
+      m.position.y = 1 + (still ? 0 : Math.sin(now / 420) * 0.09);
+      m.rotation.y = still ? 0.5 : now / 700;
+      return g.visible && !was ? next.kind : -1;
     },
   };
 }

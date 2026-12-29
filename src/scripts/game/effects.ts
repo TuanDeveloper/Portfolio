@@ -327,6 +327,14 @@ export function buildSound() {
       noise(1800, 60, 0.7, 0.5 * near);
       tone(130, 32, 0.6, 0.35 * near, 'sine');
     },
+    /** Lấy được vật phẩm mạnh; và báo vừa có một cái ở giữa sân. */
+    power() {
+      [330, 494, 659, 988].forEach((f, i) => tone(f, f * 1.01, 0.2, 0.13, 'triangle', i * 0.06));
+      noise(500, 5000, 0.35, 0.08);
+    },
+    appear: () => [784, 1175].forEach((f, i) => tone(f, f, 0.22, 0.08, 'sine', i * 0.12)),
+    /** Khiên đỡ đòn. */
+    clang: () => tone(980, 620, 0.12, 0.13, 'triangle'),
     /** Bệ nhảy hất lên. */
     spring(near = 1) {
       if (near <= 0.01) return;

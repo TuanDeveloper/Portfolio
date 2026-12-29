@@ -13,6 +13,8 @@ import {
   MAPS,
   MOVE,
   PAD,
+  POWER,
+  POWERS,
   rayBody,
   scatter,
   SWAP,
@@ -26,7 +28,7 @@ import { buildEffects, buildSound } from './effects';
 import { connect } from './net';
 import type { Line, Lost, News, Score, Spot } from './net';
 import { buildCrowd } from './players';
-import { buildBombs, buildGuide, buildPacks, buildPads, portraits } from './weapons';
+import { buildBombs, buildGift, buildGuide, buildPacks, buildPads, portraits } from './weapons';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const host = el('game');
@@ -89,6 +91,7 @@ async function boot() {
   const guide = buildGuide(scene);
   const packs = buildPacks(scene, still, map.packs);
   const pads = buildPads(scene, still, map.pads);
+  const gift = buildGift(scene, still);
   /** Dựng sẵn bản đồ `no` lúc nghỉ giữa trận để khi vào trận không khựng. */
   const prepare = async (no: number) => {
     if (spare?.no === no || arena.no === no) return;
@@ -147,6 +150,10 @@ async function boot() {
   let score: Score[] = [];
   const pos = new THREE.Vector3();
   let rise = 0;
+  /** Vật phẩm mạnh đang có: gấp đôi sát thương và chạy nhanh tới lúc nào (giờ máy chủ), khiên còn bao nhiêu. */
+  let twice = 0;
+  let fast = 0;
+  let armor = 0;
   /** Thời gian đã đứng trên đất, và thời gian từ lần báo chỗ đứng gần nhất. */
   let ground = 0;
   let quiet = 0;
@@ -469,6 +476,7 @@ async function boot() {
     loaded = next = asked = cut = threw = 0;
     left = BOMB.count;
     combo = kick = wide = 0;
+    twice = fast = armor = 0;
     blade = c.zoom = arming = false;
     put(el('gun-note'), '');
     paintLife();
@@ -508,7 +516,8 @@ async function boot() {
     const high = m.how === 'sung' && src ? src.y + BODY.eye + Math.tan(pitch) * far - at.y : 1.15;
     wound.copy(at).addScaledVector(way, -0.25);
     wound.y += THREE.MathUtils.clamp(high, 0.4, 1.7);
-    if (m.by === id && m.id !== id) count(Math.max(1, q.hp - m.hp), wound, !!m.head);
+    if (m.by === id && m.id !== id)
+      count(Math.max(1, q.hp - m.hp + (m.soak ?? 0)), wound, !!m.head);
     const big = m.id === id ? 0.5 : THREE.MathUtils.clamp(0.9 + wound.distanceTo(pos) / 14, 1, 2.2);
     fx.bleed(wound, way, Math.max(10, q.hp - m.hp), big);
     q.hp = m.hp;
@@ -523,6 +532,7 @@ async function boot() {
         runs.clear();
         travel(m.map);
         packs.set(m.packs);
+        gift.set(m.gift, map.gift, m.now);
         id = m.me;
         joined = true;
         ends = m.ends;
@@ -612,6 +622,19 @@ async function boot() {
         flashHeal();
         sound.heal();
         break;
+      case 'qua':
+        gift.set(m.gift, map.gift, line!.now());
+        if (m.id !== id) {
+          feed(`${nameOf(m.id)} lấy ${POWERS[m.kind]!.toLowerCase()}`, false);
+          break;
+        }
+        if (m.kind === 0) twice = m.until;
+        else if (m.kind === 1) armor = POWER.armor;
+        else fast = m.until;
+        shout(m.kind === 1 ? `Khiên đỡ ${POWER.armor} máu` : POWERS[m.kind]!, 1.6, true);
+        sound.power();
+        buzz([20, 30, 50]);
+        break;
       case 'trung':
         wounded(m);
         if (m.by === id && m.id !== id) {
@@ -623,6 +646,10 @@ async function boot() {
         if (m.id === id) {
           hp = m.hp;
           paintLife();
+          if (m.armor !== undefined) {
+            armor = m.armor;
+            sound.clang();
+          }
           sound.hurt();
           const by = m.how === 'bom' ? blast : crowd.all.get(m.by)?.body.root.position;
           if (by) {
@@ -683,6 +710,7 @@ async function boot() {
         bombs.clear();
         travel(m.map);
         packs.set(m.packs);
+        gift.set(m.gift, map.gift, m.now);
         paintScore();
         paintBoard();
         paintBest();
@@ -724,13 +752,14 @@ async function boot() {
     const [x, z] = c.active ? c.move : [0, 0];
     const sin = Math.sin(c.yaw);
     const cos = Math.cos(c.yaw);
+    const top = MOVE.speed * (fast > line!.now() ? POWER.quick : 1);
     const x0 = pos.x;
     const z0 = pos.z;
     for (let left = dt; left > 1e-4;) {
       const s = Math.min(left, 1 / 60);
       left -= s;
-      pos.x += (z * sin - x * cos) * MOVE.speed * s;
-      pos.z += (z * cos + x * sin) * MOVE.speed * s;
+      pos.x += (z * sin - x * cos) * top * s;
+      pos.z += (z * cos + x * sin) * top * s;
       map.push(pos);
       ground += s;
       // mặt đứng dưới chân: sàn hoặc nóc vật cản
@@ -909,6 +938,11 @@ async function boot() {
       return;
     }
     const time = line.now();
+    const fresh = resting ? -1 : gift.tick(time);
+    if (fresh >= 0) {
+      feed(`${POWERS[fresh]!} ở giữa sân`, false);
+      sound.appear();
+    }
     if (loaded && now >= loaded) {
       loaded = 0;
       ammo = GUNS[gun]!.clip;
@@ -983,6 +1017,16 @@ async function boot() {
     if (weak && c.active && now > beat) {
       beat = now + 950;
       sound.heart();
+    }
+    // vật phẩm mạnh đang có
+    const secsLeft = (until: number) => (back ? 0 : Math.max(0, Math.ceil((until - time) / 1000)));
+    for (const [name, n, unit] of [
+      ['twice', secsLeft(twice), 's'],
+      ['armor', back ? 0 : armor, ''],
+      ['fast', secsLeft(fast), 's'],
+    ] as const) {
+      el(name).hidden = !n;
+      if (n) put(el(`${name}-n`), `${n}${unit}`);
     }
     drift(dt);
   };

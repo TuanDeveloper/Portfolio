@@ -7,7 +7,7 @@ import { toLook } from '../nha/guest';
 import { beam, CYAN } from '../nha/scifi';
 import type { San } from './arena';
 import type { Face, Row, Spot } from './net';
-import { model, scrap, TIP } from './weapons';
+import { model, POWER_GLOW, scrap, TIP } from './weapons';
 
 /** Một nhát chém kéo dài chừng này (giây). */
 const CUT = 0.32;
@@ -34,6 +34,9 @@ export interface One extends Face {
   /** Độ ngã khi bị hạ, 0 đến 1. */
   fall: number;
   shield: THREE.Mesh;
+  /** Vòng sáng của vật phẩm mạnh đang có, theo thứ tự POWERS, và các dấu hiệu máy chủ báo. */
+  rings: THREE.Mesh[];
+  marks: number;
   /** Giật lùi vì trúng đòn, 1 giảm về 0. */
   jolt: number;
   /** Súng vừa giật, 1 giảm về 0. */
@@ -65,6 +68,7 @@ export function buildCrowd(
   const spot = new THREE.Vector3();
   const all = new Map<number, One>();
   const bubble = new THREE.SphereGeometry(1, 24, 16);
+  const hoop = new THREE.TorusGeometry(0.62, 0.03, 6, 36).rotateX(Math.PI / 2);
   const remove = (id: number) => {
     const o = all.get(id);
     if (!o) return;
@@ -113,6 +117,7 @@ export function buildCrowd(
     root.rotation.x = -o.fall * 1.45 - o.jolt * 0.22;
     root.visible = o.fall < 1;
     o.shield.visible = o.safe && o.hp > 0;
+    o.rings.forEach((r, i) => (r.visible = o.hp > 0 && !!(o.marks & (2 << i))));
   };
   return {
     all,
@@ -127,13 +132,21 @@ export function buildCrowd(
       const shield = new THREE.Mesh(bubble, beam(CYAN, 0.16));
       shield.scale.set(0.75, 1.15, 0.75);
       shield.position.y = 1;
-      body.root.add(shield);
+      // mỗi loại một độ cao: gấp đôi ngang hông, khiên ngang ngực, chạy nhanh sát chân
+      const rings = POWER_GLOW.map((color, i) => {
+        const r = new THREE.Mesh(hoop, beam(color, 0.75));
+        r.position.y = [0.72, 1.12, 0.12][i]!;
+        return r;
+      });
+      body.root.add(shield, ...rings);
       body.root.rotation.order = 'YXZ';
       scene.add(body.root);
       const o: One = {
         ...f,
         body,
         shield,
+        rings,
+        marks: 0,
         color: mine ? 0x4fe0ff : look.top,
         hp: 100,
         safe: false,
@@ -154,11 +167,12 @@ export function buildCrowd(
     },
     /** Tin định kỳ của máy chủ. */
     news(at: number, list: Row[]) {
-      for (const [id, x, y, z, yaw, pitch, hp, safe] of list) {
+      for (const [id, x, y, z, yaw, pitch, hp, marks] of list) {
         const o = all.get(id);
         if (!o) continue;
         o.hp = hp;
-        o.safe = !!safe;
+        o.safe = !!(marks & 1);
+        o.marks = marks;
         o.way.push({ at, p: [x, y, z, yaw, pitch] });
         if (o.way.length > 40) o.way.shift();
       }
@@ -166,7 +180,8 @@ export function buildCrowd(
     /** Hồi sinh ở chỗ khác: bỏ các mốc cũ để không trượt ngang sân. */
     respawn(id: number, p: Spot, at: number, gun: number) {
       const o = all.get(id);
-      if (o) Object.assign(o, { hp: 100, fall: 0, jolt: 0, load: -1, gun, way: [{ at, p }] });
+      if (o)
+        Object.assign(o, { hp: 100, marks: 0, fall: 0, jolt: 0, load: -1, gun, way: [{ at, p }] });
     },
     /** Ra một nhát chém. */
     slash(o: One) {

@@ -87,6 +87,22 @@ export const BOMB = {
 /** Hộp hồi máu: máu được thêm, tầm nhặt (m) và thời gian có lại (ms); chỗ đặt nằm trong từng bản đồ. */
 export const HEAL = { hp: 40, near: 0.95, back: 15e3 };
 
+/**
+ * Vật phẩm mạnh trên nóc khối giữa sân, lần lượt từng loại theo POWERS. `first` và `back`: đầu trận và sau khi có người
+ * lấy thì chờ chừng này (ms); `last` có tác dụng bao lâu (ms); `near` tầm nhặt (m); `armor` khiên đỡ được
+ * chừng này máu; `twice` nhân sát thương; `quick` nhân tốc độ chạy.
+ */
+export const POWER = {
+  first: 15e3,
+  back: 45e3,
+  last: 10e3,
+  near: 1.1,
+  armor: 50,
+  twice: 2,
+  quick: 1.35,
+};
+export const POWERS = ['Sát thương gấp đôi', 'Khiên', 'Chạy nhanh'];
+
 /** Đoạn của tia (tính theo t) nằm giữa hai mặt phẳng lo và hi trên một trục; null là không cắt. */
 function slab(o, d, lo, hi, t) {
   if (Math.abs(d) < 1e-9) return o >= lo && o <= hi ? t : null;
@@ -177,6 +193,8 @@ class San {
     this.packs = packs;
     this.pads = pads;
     this.nodes = [...spawns, ...ways];
+    /** Chỗ của vật phẩm mạnh: nóc khối ở chính giữa sân. */
+    this.gift = [0, this.under(0, 0, 0, FAR), 0];
     /** Với mỗi điểm là những điểm đi thẳng tới được mà không giẫm vào bệ nhảy (robot không biết nhảy). */
     this.links = this.nodes.map((a, i) =>
       this.nodes.flatMap((b, k) =>

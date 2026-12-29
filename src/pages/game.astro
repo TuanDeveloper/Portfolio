@@ -27,6 +27,7 @@ const keys = [
   ['Esc', 'Tạm dừng'],
   ['Hộp xanh', 'Đứng lên để hồi 40 máu'],
   ['Bệ tím', 'Giẫm lên để bay lên nóc cao'],
+  ['Cột sáng', 'Vật phẩm mạnh trên nóc giữa sân'],
   ['Trúng đầu', 'Đau hơn, trừ súng hoa cải'],
   ['Hạ đối thủ', 'Hồi 25 máu'],
 ];
@@ -38,6 +39,7 @@ const thumbs = [
   ['Nút Bom', 'Giữ và rê để ngắm, thả để ném'],
   ['Hộp xanh', 'Đứng lên để hồi 40 máu'],
   ['Bệ tím', 'Giẫm lên để bay lên nóc cao'],
+  ['Cột sáng', 'Vật phẩm mạnh trên nóc giữa sân'],
   ['Trúng đầu', 'Đau hơn, trừ súng hoa cải'],
   ['Hạ đối thủ', 'Hồi 25 máu'],
 ];
@@ -86,6 +88,21 @@ const thumbs = [
         </button>
       </div>
       <ul id="feed" class="hud" aria-hidden="true"></ul>
+      <div id="powers" class="hud">
+        <span id="twice" hidden>
+          <Icon name="Zap" size={16} />
+          <b>x2</b>
+          <span id="twice-n"></span>
+        </span>
+        <span id="armor" hidden>
+          <Icon name="Shield" size={16} />
+          <b id="armor-n"></b>
+        </span>
+        <span id="fast" hidden>
+          <Icon name="ChevronsRight" size={16} />
+          <span id="fast-n"></span>
+        </span>
+      </div>
       <p id="say" class="hud" role="status"></p>
 
       <div id="life" class="hud">

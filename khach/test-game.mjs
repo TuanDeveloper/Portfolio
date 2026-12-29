@@ -11,6 +11,7 @@ import {
   KNIFE,
   LOW,
   PAD,
+  POWER,
   MAPS,
   MOVE,
   rayBody,
@@ -67,6 +68,9 @@ test('bản đồ: chỗ hồi sinh, hộp máu và đường robot đều thôn
     assert.equal(seen.size, m.nodes.length, m.name);
     m.links.forEach((l, i) => l.forEach((k) => assert.ok(m.links[k].includes(i))));
     assert.deepEqual([m.spawns.length, m.packs.length], [RULES.seats, 4]);
+    // vật phẩm mạnh nằm trên nóc, đứng nhặt được
+    const [x, y, z] = m.gift;
+    assert.ok(y > 1 && !m.blocked(x, z, BODY.r, y), m.name);
   }
 });
 test('bản đồ: bị đẩy ra thì không còn kẹt', () => {
@@ -803,6 +807,142 @@ test('hộp máu: chỉ nhặt khi bị thương và đứng sát, chờ mới c
   w.g.packs.fill(0);
   w.wait(100);
   assert.equal(a.hp, 0, 'bị hạ thì hộp máu không cứu được');
+});
+/** Đặt người lên nóc khối giữa sân. */
+const crown = (w, p) => {
+  const [x, y, z] = w.g.map.gift;
+  w.put(p, x, z);
+  Object.assign(p, { y, base: y });
+};
+/** Chờ có vật phẩm loại `kind` rồi cho p lấy. */
+const grab = (w, p, kind) => {
+  w.g.gift = { kind, at: w.now };
+  crown(w, p);
+  w.wait(50);
+  assert.equal(w.of('qua').at(-1).kind, kind);
+};
+test('vật phẩm mạnh: đúng giờ mới có, phải lên nóc giữa sân, lấy xong 45 giây sau có loại khác', () => {
+  for (const i of MAPS.keys()) {
+    const w = make(2, false, i);
+    const [a, b] = w.ps;
+    for (const p of w.ps) p.seen = Infinity;
+    const start = w.now;
+    assert.deepEqual(w.g.gift, { kind: 0, at: start + POWER.first });
+    crown(w, a);
+    w.put(b, ...MAPS[i].spawns[0]);
+    w.wait(POWER.first - 50);
+    assert.equal(w.of('qua').length, 0, 'chưa tới giờ');
+    // đứng dưới sàn ngay cạnh hoặc ngay bên dưới thì không với tới
+    Object.assign(a, { y: 0 });
+    w.wait(200);
+    assert.equal(w.of('qua').length, 0, 'đứng dưới sàn');
+    crown(w, a);
+    w.wait(50);
+    const [got] = w.of('qua');
+    assert.deepEqual([got.id, got.kind, got.until], [a.id, 0, w.now + POWER.last]);
+    assert.deepEqual(got.gift, { kind: 1, at: w.now + POWER.back });
+    w.wait(POWER.back - 50);
+    assert.equal(w.of('qua').length, 1);
+    w.wait(50);
+    assert.deepEqual(
+      w.of('qua').map((m) => m.kind),
+      [0, 1],
+    );
+    w.wait(POWER.back);
+    assert.deepEqual(
+      w.of('qua').map((m) => m.kind),
+      [0, 1, 2],
+    );
+    // người vừa vào cũng biết bao giờ có cái kế tiếp
+    w.g.hello(b, w.now);
+    assert.deepEqual(w.of('chao').at(-1).gift, { kind: 0, at: w.now + POWER.back });
+  }
+});
+test('vật phẩm mạnh: robot, người đã bị hạ và lúc nghỉ giữa trận thì không lấy được', () => {
+  const w = make(2);
+  const [a, b] = w.ps;
+  w.g.gift.at = w.now;
+  crown(w, a);
+  crown(w, b);
+  a.bot = true;
+  Object.assign(b, { hp: 0, back: Infinity });
+  w.g.take(a, w.now);
+  w.g.take(b, w.now);
+  a.bot = false;
+  w.g.phase = 'nghi';
+  w.g.take(a, w.now);
+  assert.equal(w.of('qua').length, 0);
+  // vào trận mới thì hẹn giờ lại từ đầu
+  w.g.phase = 'dau';
+  w.wait(RULES.play);
+  w.wait(RULES.rest);
+  const next = w.of('tran').at(-1);
+  assert.deepEqual([next.phase, next.gift.at], ['dau', next.now + POWER.first]);
+});
+test('gấp đôi sát thương: súng, dao và bom đều gấp đôi trong 10 giây, tự dính bom thì không', () => {
+  const w = make(2);
+  const [a, b] = w.ps;
+  grab(w, a, 0);
+  const until = a.twice;
+  w.put(a, -16, -4);
+  w.put(b, -16, 0);
+  w.shoot(a, b);
+  assert.equal(b.hp, 100 - GUN.hurt * 2);
+  b.hp = 100;
+  w.g.wound(a, a.id, 30, w.now, 'bom');
+  assert.equal(a.hp, 70, 'tự dính bom');
+  w.g.wound(a, b.id, 20, w.now, 'sung');
+  assert.equal(a.hp, 50, 'người khác bắn mình thì không gấp đôi');
+  w.put(a, -16, -1.5);
+  w.now += 1000;
+  Object.assign(b, { hp: 200 });
+  w.g.stab(a.id, [0, 0], w.now, w.now);
+  assert.equal(b.hp, 200 - KNIFE.hurt * 2);
+  w.now = until;
+  b.hp = 100;
+  w.shoot(a, b);
+  assert.equal(b.hp, 100 - GUN.hurt, 'hết giờ');
+});
+test('khiên: đỡ trước rồi mới mất máu, báo số còn lại, bị hạ thì mất', () => {
+  const w = make(2);
+  const [a, b] = w.ps;
+  grab(w, a, 1);
+  a.safe = 0;
+  const hit = (n) => {
+    w.g.wound(a, b.id, n, w.now, 'sung');
+    const m = w.of('trung').at(-1);
+    return [m.hp, m.soak, m.armor];
+  };
+  assert.equal(w.g.marks(a, w.now), 4);
+  assert.deepEqual(hit(20), [100, 20, 30]);
+  assert.deepEqual(hit(45), [85, 30, 0]);
+  assert.deepEqual(hit(10), [75, undefined, undefined]);
+  assert.equal(w.g.marks(a, w.now), 0);
+  Object.assign(a, { armor: 50, twice: Infinity, fast: Infinity });
+  hit(200);
+  assert.equal(a.hp, 0);
+  w.wait(RULES.dead + 50);
+  assert.deepEqual([a.hp, a.armor, a.twice, a.fast], [100, 0, 0, 0]);
+});
+test('chạy nhanh: máy chủ cho chạy nhanh hơn đúng lúc đó, hết giờ thì thôi', () => {
+  const race = (fast, k) => {
+    const w = make(1);
+    const [a] = w.ps;
+    w.put(a, -16, -12);
+    Object.assign(a, { run: 0, moved: w.now, fast: fast && w.now + POWER.last });
+    for (let i = 0; i < 45; i++)
+      w.g.move(a.id, [-16, 0, cm(a.z + (MOVE.speed * k) / 15), 0, 0], (w.now += 1000 / 15));
+    return w;
+  };
+  const cm = (v) => Math.round(v * 1000) / 1000;
+  assert.equal(race(0, 1).of('ve').length, 0);
+  assert.equal(race(1, POWER.quick).of('ve').length, 0);
+  assert.ok(race(0, POWER.quick).of('ve').length > 0, 'không có vật phẩm thì bị kéo về');
+  assert.ok(race(1, POWER.quick * 1.4).of('ve').length > 0, 'nhanh quá mức vật phẩm cho');
+  const w = race(1, 1);
+  const [a] = w.ps;
+  a.fast = w.now - 501;
+  assert.equal(w.g.marks(a, w.now), 0);
 });
 test('dao, bom: tin sai kiểu, đang nghỉ giữa trận hay id lạ đều bị bỏ qua', () => {
   const w = make(1);
