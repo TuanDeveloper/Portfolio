@@ -424,10 +424,33 @@ async function boot() {
       },
     },
   );
+  // ba thẻ của màn chờ: bấm, hoặc dùng phím mũi tên khi đang đứng ở hàng thẻ
+  const tabs = [...document.querySelectorAll<HTMLElement>('#tabs [role=tab]')];
+  const turn = (to: HTMLElement) =>
+    tabs.forEach((t) => {
+      const on = t === to;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      el(t.getAttribute('aria-controls')!).classList.toggle('on', on);
+    });
+  tabs.forEach((t, i) => {
+    t.onclick = () => turn(t);
+    t.onkeydown = (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      const to = tabs[(i + step + tabs.length) % tabs.length]!;
+      turn(to);
+      to.focus();
+    };
+  });
+  const shown = document.querySelectorAll('#show .one');
+  const showGun = () => shown.forEach((o, i) => o.classList.toggle('on', i === hello.gun));
+  showGun();
   document.querySelectorAll<HTMLInputElement>('input[name=gun]').forEach((box) => {
     box.checked = Number(box.value) === hello.gun;
     box.onchange = () => {
       hello.gun = Number(box.value);
+      showGun();
       line?.pick(hello.gun);
       try {
         localStorage.setItem('nha-sung', box.value);
@@ -448,7 +471,12 @@ async function boot() {
   };
   const sense = el<HTMLInputElement>('sense');
   sense.value = String(c.sense);
-  sense.oninput = () => (c.sense = Number(sense.value));
+  const paintSense = () => put(el('sense-n'), c.sense.toFixed(1).replace('.', ','));
+  sense.oninput = () => {
+    c.sense = Number(sense.value);
+    paintSense();
+  };
+  paintSense();
   const soundBtn = el('sound');
   const paintSound = () => {
     put(soundBtn, `Âm thanh: ${sound.on ? 'bật' : 'tắt'}`);
@@ -1062,7 +1090,7 @@ async function boot() {
   };
   await renderer.compileAsync(scene, camera).catch(() => {});
   try {
-    portraits(document.querySelectorAll<HTMLCanvasElement>('#guns canvas'));
+    portraits(document.querySelectorAll<HTMLCanvasElement>('#show canvas, #guns canvas'));
   } catch {
     // máy không mở thêm được cảnh 3D nhỏ: thẻ súng vẫn còn tên và mô tả
   }

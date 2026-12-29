@@ -83,7 +83,7 @@ export function model(kind: number) {
   }
   return g;
 }
-/** Chụp hình nghiêng của từng khẩu súng vào các khung vẽ ở màn chọn, nên hình luôn khớp với súng trong trận. */
+/** Chụp hình nghiêng của từng khẩu súng vào các khung vẽ ở màn chọn (mỗi lượt đủ bốn khẩu theo thứ tự GUNS), nên hình luôn khớp với súng trong trận. */
 export function portraits(list: Iterable<HTMLCanvasElement>) {
   const shots = [...list];
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -94,7 +94,7 @@ export function portraits(list: Iterable<HTMLCanvasElement>) {
   key.position.set(-3, 4, -1);
   scene.add(key);
   shots.forEach((c, i) => {
-    const g = model(i);
+    const g = model(i % GLOW.length);
     scene.add(g);
     // nền thẻ cũng tối, nên phần thân tối được làm sáng hơn trong trận
     g.traverse((o) => {

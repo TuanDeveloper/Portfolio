@@ -2,47 +2,73 @@
 /** Phòng game bắn súng nhiều người, vào từ cánh cửa trong phòng của Tuấn (/nha). */
 import { Font } from 'astro:assets';
 import Icon from '@/components/Icon.astro';
-import Mark from '@/components/Mark.astro';
 import '@/styles/global.css';
 import '@/styles/nha.css';
 import '@/styles/game.css';
 import { GUNS } from '../../khach/src/san.js';
-/** Theo thứ tự GUNS. */
+/** Theo thứ tự GUNS; màu trùng vạch sáng trên súng (GLOW trong weapons.ts). */
 const about = [
-  'Đều mọi tầm',
-  'Bắn nhanh, đạn tản',
-  'Rất mạnh khi áp sát',
-  'Trúng đầu là hạ, phóng to được',
-];
-const keys = [
-  ['W A S D', 'Di chuyển'],
-  ['Chuột', 'Ngắm và bắn'],
+  ['Đều mọi tầm', '#4fe0ff'],
+  ['Bắn nhanh, đạn tản', '#ffc14f'],
+  ['Rất mạnh khi áp sát', '#ff7a3d'],
+  ['Trúng đầu là hạ, phóng to được', '#c58bff'],
+] as const;
+const vi = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 });
+const most = (f: (g: (typeof GUNS)[number]) => number) => Math.max(...GUNS.map(f));
+const far = most((g) => g.far);
+/** Bốn chỉ số lấy thẳng từ luật chơi: tên, số hiện ra, phần của thanh (0 đến 1). */
+const stats = (g: (typeof GUNS)[number]) =>
+  [
+    [
+      'Sát thương',
+      g.head > g.hurt ? `${g.hurt}, trúng đầu ${g.head}` : `${g.hurt * g.rays} khi trúng hết tia`,
+      (g.hurt * g.rays) / most((x) => x.hurt * x.rays),
+    ],
+    [
+      'Tốc độ bắn',
+      `${vi.format(1000 / g.gap)} phát mỗi giây`,
+      most((x) => 1 / x.gap) ** -1 / g.gap,
+    ],
+    ['Băng đạn', `${g.clip} viên`, g.clip / most((x) => x.clip)],
+    ['Tầm bắn', g.far < far ? `${g.far} mét` : 'Cả sân', g.far < far ? 0.3 : 1],
+  ] as const;
+const tabs = [
+  ['pick', 'Chọn súng'],
+  ['how', 'Hướng dẫn'],
+  ['set', 'Cài đặt'],
+] as const;
+const move = [
   ['Phím cách', 'Nhảy, lên được tường viền cam'],
-  ['R', 'Nạp đạn'],
-  ['F', 'Chém dao'],
-  ['G', 'Giữ để ngắm bom, thả để ném'],
-  ['1 / 2', 'Cầm súng / dao'],
-  ['Chuột phải', 'Phóng to (súng ngắm)'],
   ['Tab', 'Xem điểm'],
   ['Esc', 'Tạm dừng'],
-  ['Hộp xanh', 'Đứng lên để hồi 40 máu'],
-  ['Bệ tím', 'Giẫm lên để bay lên nóc cao'],
-  ['Cột sáng', 'Vật phẩm mạnh trên nóc giữa sân'],
-  ['Trúng đầu', 'Đau hơn, trừ súng hoa cải'],
-  ['Hạ đối thủ', 'Hồi 25 máu'],
 ];
+const fight = [
+  ['Chuột trái', 'Bắn'],
+  ['Chuột phải', 'Phóng to (súng ngắm)'],
+  ['R', 'Nạp đạn'],
+  ['G', 'Giữ để ngắm bom, thả để ném'],
+  ['F', 'Chém dao'],
+  ['1', 'Cầm súng'],
+  ['2', 'Cầm dao'],
+];
+/** Nút cảm ứng: biểu tượng, tên, cách dùng; vị trí trên hình điện thoại nằm trong game.css. */
 const thumbs = [
-  ['Nửa trái', 'Kéo để di chuyển'],
-  ['Nửa phải', 'Vuốt để ngắm'],
-  ['Nút Nhảy', 'Qua hoặc lên được tường viền cam'],
-  ['Nút Bắn', 'Giữ và rê để vừa bắn vừa ngắm'],
-  ['Nút Bom', 'Giữ và rê để ngắm, thả để ném'],
-  ['Hộp xanh', 'Đứng lên để hồi 40 máu'],
-  ['Bệ tím', 'Giẫm lên để bay lên nóc cao'],
-  ['Cột sáng', 'Vật phẩm mạnh trên nóc giữa sân'],
-  ['Trúng đầu', 'Đau hơn, trừ súng hoa cải'],
-  ['Hạ đối thủ', 'Hồi 25 máu'],
-];
+  ['fire', 'Crosshair', 'Bắn', 'Giữ và rê để vừa bắn vừa ngắm'],
+  ['bomb', 'Bomb', 'Bom', 'Giữ và rê để ngắm, thả để ném'],
+  ['hop', 'ArrowUpFromLine', 'Nhảy', 'Lên được tường viền cam'],
+  ['load', 'RotateCw', 'Nạp', 'Thay băng đạn'],
+  ['knife', 'Sword', 'Dao', 'Chém khi áp sát'],
+] as const;
+const field = [
+  ['HeartPlus', '#5ff0a8', 'Hộp xanh', 'Đứng lên để hồi 40 máu'],
+  ['ChevronsUp', '#c58bff', 'Bệ tím', 'Giẫm lên để bay lên nóc cao'],
+] as const;
+/** Lần lượt hiện trên nóc khối giữa sân. */
+const roof = [
+  ['Zap', '#ff7aa6', 'Gấp đôi sát thương'],
+  ['Shield', '#7db3ff', 'Khiên đỡ đạn'],
+  ['ChevronsRight', '#ffe14f', 'Chạy nhanh'],
+] as const;
 ---
 
 <!doctype html>
@@ -162,57 +188,175 @@ const thumbs = [
 
       <section id="menu" aria-labelledby="menu-title">
         <div class="menu-in">
-          <Mark />
           <h1 id="menu-title">Phòng game</h1>
           <p id="menu-text" role="status">
             Đang dựng sân đấu
           </p>
-          <div class="row">
-            <button id="go" type="button" class="act" disabled>
-              Vào trận
-            </button>
+          <div id="tabs" role="tablist" aria-label="Màn chờ">
+            {tabs.map(([id, name], i) => (
+              <button
+                id={`tab-${id}`}
+                type="button"
+                role="tab"
+                aria-controls={`pane-${id}`}
+                aria-selected={i ? 'false' : 'true'}
+                tabindex={i ? -1 : 0}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+          <div id="panes">
+            <section id="pane-pick" class="on" role="tabpanel" aria-labelledby="tab-pick">
+              <div id="show">
+                {GUNS.map((g, i) => (
+                  <div class:list={['one', { on: !i }]} style={`--tone:${about[i]![1]}`}>
+                    <canvas width="1000" height="420" aria-hidden="true" />
+                    <div>
+                      <h2>{g.name}</h2>
+                      <p>{about[i]![0]}</p>
+                      <dl>
+                        {stats(g).map(([k, v, part]) => (
+                          <div>
+                            <dt>{k}</dt>
+                            <dd>{v}</dd>
+                            <i style={`--part:${part.toFixed(3)}`} />
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <fieldset id="guns">
+                <legend class="sr-only">Chọn súng</legend>
+                {GUNS.map((g, i) => (
+                  <label>
+                    <input type="radio" name="gun" value={i} checked={!i} />
+                    <canvas width="400" height="168" aria-hidden="true" />
+                    <b>{g.name}</b>
+                  </label>
+                ))}
+              </fieldset>
+              <p id="gun-note" role="status"></p>
+            </section>
+            <section id="pane-how" role="tabpanel" aria-labelledby="tab-how">
+              <div class="with-mouse">
+                <h2>Di chuyển</h2>
+                <p class="wasd">
+                  <kbd>W</kbd>
+                  <kbd>A</kbd>
+                  <kbd>S</kbd>
+                  <kbd>D</kbd>
+                  <span>Đi bốn hướng, rê chuột để nhìn quanh</span>
+                </p>
+                <dl>
+                  {move.map(([k, v]) => (
+                    <div>
+                      <dt>
+                        <kbd>{k}</kbd>
+                      </dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <div class="with-mouse">
+                <h2>Chiến đấu</h2>
+                <dl>
+                  {fight.map(([k, v]) => (
+                    <div>
+                      <dt>
+                        <kbd>{k}</kbd>
+                      </dt>
+                      <dd>{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <div class="with-touch">
+                <h2>Di chuyển</h2>
+                <div class="phone" aria-hidden="true">
+                  <span class="walk">Kéo để đi</span>
+                  <span class="look">Vuốt để ngắm</span>
+                  {thumbs.map(([id, icon]) => (
+                    <i class={`at-${id}`}>
+                      <Icon name={icon} size={14} />
+                    </i>
+                  ))}
+                </div>
+                <p>Kéo nửa trái để di chuyển, vuốt nửa phải để ngắm.</p>
+              </div>
+              <div class="with-touch">
+                <h2>Chiến đấu</h2>
+                <dl>
+                  {thumbs.map(([id, icon, name, v]) => (
+                    <div>
+                      <dt>
+                        <i class={`at-${id}`}>
+                          <Icon name={icon} size={16} />
+                        </i>
+                      </dt>
+                      <dd>
+                        <b>{name}</b>
+                        {v}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <div>
+                <h2>Trên sân</h2>
+                <dl class="field">
+                  {field.map(([icon, tone, name, v]) => (
+                    <div>
+                      <dt style={`color:${tone}`}>
+                        <Icon name={icon} size={24} />
+                      </dt>
+                      <dd>
+                        <b>{name}</b>
+                        {v}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+                <h3>Trên nóc giữa sân</h3>
+                <dl class="field">
+                  {roof.map(([icon, tone, name]) => (
+                    <div>
+                      <dt style={`color:${tone}`}>
+                        <Icon name={icon} size={22} />
+                      </dt>
+                      <dd>{name}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+              <p class="tip">
+                Hạ một đối thủ được hồi 25 máu. Bắn trúng đầu đau hơn, trừ súng hoa cải.
+              </p>
+            </section>
+            <section id="pane-set" role="tabpanel" aria-labelledby="tab-set">
+              <div class="line">
+                <label for="sense">Độ nhạy khi ngắm</label>
+                <input id="sense" type="range" min="0.3" max="2.5" step="0.1" />
+                <output id="sense-n" for="sense"></output>
+              </div>
+              <div class="line">
+                <span>Tiếng trong trận</span>
+                <button id="sound" type="button" class="alt" aria-pressed="true">
+                  Âm thanh: bật
+                </button>
+              </div>
+            </section>
+          </div>
+          <p class="turn">Xoay ngang máy để nhìn được rộng hơn.</p>
+          <div class="foot">
             <a href="/nha#cua" class="alt">
               Về phòng Tuấn
             </a>
-          </div>
-          <fieldset id="guns">
-            <legend>Chọn súng</legend>
-            {GUNS.map((g, i) => (
-              <label>
-                <input type="radio" name="gun" value={i} checked={!i} />
-                <canvas width="400" height="190" aria-hidden="true" />
-                <b>{g.name}</b>
-                <span>{about[i]}</span>
-              </label>
-            ))}
-          </fieldset>
-          <p id="gun-note" role="status"></p>
-          <dl class="how with-mouse">
-            {keys.map(([k, v]) => (
-              <div>
-                <dt>
-                  <kbd>{k}</kbd>
-                </dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <dl class="how with-touch">
-            {thumbs.map(([k, v]) => (
-              <div>
-                <dt>{k}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <p class="turn">Xoay ngang máy để nhìn được rộng hơn.</p>
-          <div class="set">
-            <label>
-              Độ nhạy khi ngắm
-              <input id="sense" type="range" min="0.3" max="2.5" step="0.1" />
-            </label>
-            <button id="sound" type="button" class="alt" aria-pressed="true">
-              Âm thanh: bật
+            <button id="go" type="button" class="act" disabled>
+              Vào trận
             </button>
           </div>
         </div>
