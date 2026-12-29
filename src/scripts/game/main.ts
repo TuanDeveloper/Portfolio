@@ -120,7 +120,8 @@ async function boot() {
     camera.fov = w < h ? 78 : 62;
     camera.updateProjectionMatrix();
   };
-  addEventListener('resize', resize);
+  // theo dõi chính khung game: xoay máy hay ẩn hiện thanh địa chỉ đều đổi cỡ khung
+  new ResizeObserver(resize).observe(host);
   resize();
 
   // ---------- trạng thái ----------

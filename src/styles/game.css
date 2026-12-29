@@ -6,6 +6,25 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  touch-action: manipulation;
+  /* mọi kích thước bên trong tính theo khung này, vì khung có thể nằm ngang trên màn hình dọc */
+  container-type: size;
+  --top: max(0.8rem, env(safe-area-inset-top));
+}
+/* điện thoại đang cầm dọc hoặc khóa xoay: vẽ cả phòng nằm ngang, cạnh trên quay về mép phải của máy.
+   Điều kiện này phải giống SIDEWAYS trong controls.ts. */
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) {
+  #game {
+    inset: 0 auto auto 100%;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: 0 0;
+    rotate: 90deg;
+    --top: max(0.8rem, env(safe-area-inset-right));
+    --pad: max(1rem, env(safe-area-inset-left));
+    --left: max(1rem, env(safe-area-inset-top));
+    --right: max(1rem, env(safe-area-inset-bottom));
+  }
 }
 #game > canvas {
   position: absolute;
@@ -80,7 +99,7 @@
   z-index: 1;
   pointer-events: none;
   opacity: 0;
-  background: radial-gradient(circle at 50% 50%, transparent 36vmin, rgb(3 5 18 / 0.9) 37vmin);
+  background: radial-gradient(circle at 50% 50%, transparent 36cqmin, rgb(3 5 18 / 0.9) 37cqmin);
 }
 [data-state='play'].zoomed #scope {
   opacity: 1;
@@ -113,7 +132,7 @@
 
 /* trên cùng: đồng hồ, hạng, tạm dừng */
 #top {
-  top: max(0.8rem, env(safe-area-inset-top));
+  top: var(--top);
   left: 50%;
   display: flex;
   gap: 0.5rem;
@@ -153,7 +172,7 @@
   white-space: nowrap;
 }
 #feed {
-  top: max(0.8rem, env(safe-area-inset-top));
+  top: var(--top);
   right: var(--right);
   display: grid;
   justify-items: end;
@@ -173,12 +192,12 @@
   top: 27%;
   left: 50%;
   width: max-content;
-  max-width: calc(100vw - 2rem);
+  max-width: calc(100cqw - 2rem);
   translate: -50% 0;
   pointer-events: none;
   text-align: center;
   text-shadow: 0 1px 6px #000;
-  font-size: clamp(1.2rem, 3vw, 1.7rem);
+  font-size: clamp(1.2rem, 3cqw, 1.7rem);
   font-weight: 700;
 }
 
@@ -339,8 +358,8 @@
   top: 50%;
   left: 50%;
   z-index: 6;
-  width: min(27rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 6rem);
+  width: min(27rem, calc(100cqw - 2rem));
+  max-height: calc(100cqh - 6rem);
   overflow: auto;
   translate: -50% -50%;
   border: 1px solid var(--edge);
@@ -390,7 +409,7 @@
   display: grid;
   overflow: auto;
   background: linear-gradient(80deg, rgb(8 11 30 / 0.93), rgb(8 11 30 / 0.7) 50%, transparent 85%);
-  padding: clamp(1.25rem, 5vw, 4.5rem);
+  padding: clamp(1.25rem, 5cqw, 4.5rem);
 }
 [data-state='play'] #menu {
   display: none;
@@ -405,7 +424,7 @@
 }
 #menu h1 {
   margin-top: 0.8rem;
-  font-size: clamp(2.1rem, 5.5vw, 3.6rem);
+  font-size: clamp(2.1rem, 5.5cqw, 3.6rem);
   line-height: 1.08;
 }
 #menu-text {
@@ -520,7 +539,7 @@
   grid-template-columns: 1fr;
 }
 
-@media (max-aspect-ratio: 1/1) {
+@container (max-aspect-ratio: 1/1) {
   .touch #life .bar {
     width: 2.6rem;
   }
@@ -534,28 +553,28 @@
     background: rgb(8 11 30 / 0.84);
   }
   #feed {
-    top: calc(max(0.8rem, env(safe-area-inset-top)) + 3.4rem);
+    top: calc(var(--top) + 3.4rem);
   }
 }
-@media (max-width: 350px) {
+@container (max-width: 350px) {
   .touch #life .bar {
     display: none;
   }
 }
 /* điện thoại xoay ngang: thấp, nên máu và đạn lên trên, nhường góc dưới cho ngón tay */
-@media (max-height: 480px) {
+@container (max-height: 480px) {
   .touch #life {
-    top: max(0.8rem, env(safe-area-inset-top));
+    top: var(--top);
     bottom: auto;
   }
   .touch #life .bar {
     width: 4rem;
   }
   .touch #feed {
-    top: calc(max(0.8rem, env(safe-area-inset-top)) + 3.2rem);
+    top: calc(var(--top) + 3.2rem);
   }
   .touch #ammo {
-    top: max(0.8rem, env(safe-area-inset-top));
+    top: var(--top);
     bottom: auto;
   }
   .touch #fire {
@@ -587,6 +606,7 @@
   }
   #menu {
     padding-block: 1.1rem;
+    padding-inline: max(var(--left), 5cqw) max(var(--right), 5cqw);
   }
   .menu-in {
     max-width: 40rem;
@@ -605,5 +625,24 @@
   .how,
   .set {
     margin-top: 0.9rem;
+  }
+}
+/* máy nhỏ nằm ngang: ba ô trên cùng thu lại cho khỏi chồng nhau */
+@container (max-height: 480px) and (max-width: 700px) {
+  .touch #life .bar {
+    display: none;
+  }
+  .touch :is(#top button, #life, #ammo) {
+    gap: 0.45rem;
+    padding-inline: 0.7rem;
+  }
+  .touch #top {
+    gap: 0.35rem;
+  }
+  .touch :is(#life, #ammo) b {
+    min-width: 0;
+  }
+  .touch #rank {
+    font-size: 0.85rem;
   }
 }

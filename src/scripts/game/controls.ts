@@ -12,6 +12,21 @@ const MOVE: Record<string, [number, number]> = {
 };
 const LOOK_UP = 1.2;
 const SLOT = 'nha-nhay';
+/** Điện thoại cầm dọc: game.css vẽ cả phòng xoay 90 độ, nên hướng vuốt cũng phải xoay theo. */
+const SIDEWAYS = matchMedia('(orientation: portrait) and (pointer: coarse) and (max-width: 600px)');
+/** Đổi một đoạn vuốt trên màn hình sang hướng của khung game. */
+const along = (dx: number, dy: number): [number, number] =>
+  SIDEWAYS.matches ? [dy, -dx] : [dx, dy];
+/** Xin toàn màn hình rồi khóa ngang. iPhone không cho thì thôi, đã có khung tự xoay. */
+async function spread() {
+  try {
+    if (!document.fullscreenElement)
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+    await (screen.orientation as unknown as { lock(to: string): Promise<void> }).lock('landscape');
+  } catch {
+    // vẫn chơi được trong khung trình duyệt
+  }
+}
 
 export function buildControls(
   canvas: HTMLElement,
@@ -71,7 +86,10 @@ export function buildControls(
     },
     /** Bắt đầu điều khiển; phải gọi từ một cú bấm của khách. */
     start(touch: boolean) {
-      if (touch) return begin();
+      if (touch) {
+        void spread();
+        return begin();
+      }
       let tries = locked ? 3 : 0;
       const ask = () => {
         const refused = () => {
@@ -169,6 +187,10 @@ export function buildControls(
   const drop = () => {
     Object.assign(stick, { id: -1, dx: 0, dy: 0 });
     pad.classList.remove('on');
+    // cần ảo về chỗ nghỉ, không nằm lại chỗ ngón tay vừa nhấc
+    knob.style.translate = '';
+    pad.style.removeProperty('--x');
+    pad.style.removeProperty('--y');
   };
   const drags = new Map<number, [number, number]>();
   const onLook = (el: HTMLElement, down?: () => void, up?: (lost: boolean) => void) => {
@@ -183,7 +205,7 @@ export function buildControls(
     el.addEventListener('pointermove', (e) => {
       const was = drags.get(e.pointerId);
       if (!was || !c.active) return;
-      turn(e.clientX - was[0], e.clientY - was[1], 0.0058);
+      turn(...along(e.clientX - was[0], e.clientY - was[1]), 0.0058);
       drags.set(e.pointerId, [e.clientX, e.clientY]);
     });
     const end = (e: PointerEvent) => {
@@ -213,6 +235,10 @@ export function buildControls(
   );
   onLook(buttons.zoom, () => (c.zoom = !c.zoom));
 
+  // Safari trên iPhone: chặn kéo trang và chụm hai ngón để phóng to khi đang chơi
+  for (const kind of ['touchmove', 'gesturestart'])
+    document.addEventListener(kind, (e) => c.active && e.preventDefault(), { passive: false });
+
   const REACH = 52;
   pad.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' || !c.active || stick.id >= 0) return;
@@ -221,15 +247,17 @@ export function buildControls(
     pad.setPointerCapture(e.pointerId);
     const r = pad.getBoundingClientRect();
     Object.assign(stick, { id: e.pointerId, x: e.clientX, y: e.clientY });
-    pad.style.setProperty('--x', `${e.clientX - r.left}px`);
-    pad.style.setProperty('--y', `${e.clientY - r.top}px`);
+    const [x, y] = SIDEWAYS.matches
+      ? [e.clientY - r.top, r.right - e.clientX]
+      : [e.clientX - r.left, e.clientY - r.top];
+    pad.style.setProperty('--x', `${x}px`);
+    pad.style.setProperty('--y', `${y}px`);
     knob.style.translate = '0 0';
     pad.classList.add('on');
   });
   pad.addEventListener('pointermove', (e) => {
     if (e.pointerId !== stick.id) return;
-    const x = (e.clientX - stick.x) / REACH;
-    const y = (e.clientY - stick.y) / REACH;
+    const [x, y] = along((e.clientX - stick.x) / REACH, (e.clientY - stick.y) / REACH);
     const d = Math.hypot(x, y);
     const k = d > 1 ? 1 / d : 1;
     // rung tay nhẹ thì coi như đứng yên
