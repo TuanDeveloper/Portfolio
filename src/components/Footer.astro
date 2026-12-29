@@ -1,29 +1,16 @@
 ---
-import Icon from './Icon.astro';
 import Mark from './Mark.astro';
-import { SOCIAL } from '@/data/home';
 import { langOf, pick } from '@/i18n';
 const T = pick(langOf(Astro.url), {
-  vi: { house: 'Nhà của Tuấn', more: 'Liên kết khác' },
-  en: { house: 'My house', more: 'More links' },
+  vi: { house: 'Nhà của Tuấn' },
+  en: { house: 'My house' },
 });
 ---
 
 <footer class="wrap flex flex-wrap items-center gap-x-4 gap-y-2 py-8 text-sm text-dim">
   <Mark />
   <p>© {new Date().getFullYear()} Tuấn Trần</p>
-  <nav class="flex gap-6 font-bold sm:ml-4" aria-label={T.more}>
-    <a href="/nha#phong" class="py-3 transition hover:text-fg">
-      {T.house}
-    </a>
-    <a
-      href={SOCIAL.url}
-      target="_blank"
-      rel="noopener"
-      class="flex items-center gap-1 py-3 transition hover:text-fg"
-    >
-      {SOCIAL.name}
-      <Icon name="ArrowUpRight" size={15} />
-    </a>
-  </nav>
+  <a href="/nha#phong" class="py-3 font-bold transition hover:text-fg sm:ml-4">
+    {T.house}
+  </a>
 </footer>

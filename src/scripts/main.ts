@@ -13,6 +13,23 @@ menuBtn?.addEventListener('click', () => setMenu(!!menu?.hidden));
 menu?.addEventListener('click', (e) => (e.target as Element).closest('a') && setMenu(false));
 addEventListener('keydown', (e) => e.key === 'Escape' && setMenu(false));
 
+// danh sách Web liên kết: chọn xong, bấm ra ngoài, chuyển sang chỗ khác hoặc bấm Esc thì đóng
+const drop = document.querySelector<HTMLDetailsElement>('[data-drop]');
+if (drop) {
+  const inside = (t: EventTarget | null) => t instanceof Node && drop.contains(t);
+  addEventListener('click', (e) => {
+    if (!inside(e.target) || (e.target as Element).closest('a')) drop.open = false;
+  });
+  drop.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !inside(e.relatedTarget)) drop.open = false;
+  });
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !drop.open) return;
+    drop.open = false;
+    drop.querySelector('summary')?.focus();
+  });
+}
+
 if (!reduced) {
   const io = new IntersectionObserver((items) =>
     items.forEach(({ target, isIntersecting }) => {

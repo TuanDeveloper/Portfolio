@@ -1,6 +1,7 @@
 ---
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
+import { LINKS } from '@/data/home';
 import { href, langOf, pick, switchPath } from '@/i18n';
 const lang = langOf(Astro.url);
 const T = pick(lang, {
@@ -16,6 +17,7 @@ const T = pick(lang, {
     main: 'Điều hướng chính',
     menu: 'Menu',
     other: 'English',
+    links: 'Web liên kết',
   },
   en: {
     home: 'Tuấn Trần, home',
@@ -29,6 +31,7 @@ const T = pick(lang, {
     main: 'Main navigation',
     menu: 'Menu',
     other: 'Tiếng Việt',
+    links: 'Our websites',
   },
 });
 const other = lang === 'vi' ? 'en' : 'vi';
@@ -58,6 +61,28 @@ const other = lang === 'vi' ? 'en' : 'vi';
           {t}
         </a>
       ))}
+      <details data-drop class="group relative">
+        <summary class="flex cursor-pointer list-none items-center gap-1 rounded-[0.65rem] px-4 py-2 text-sm font-bold whitespace-nowrap text-dim transition group-open:bg-fg/[0.08] group-open:text-fg hover:bg-fg/5 hover:text-fg [&::-webkit-details-marker]:hidden">
+          {T.links}
+          <Icon name="ChevronDown" size={16} class="transition group-open:rotate-180" />
+        </summary>
+        <div class="absolute top-[calc(100%+0.7rem)] right-0 grid w-80 rounded-2xl border border-line bg-raise p-2 shadow-2xl">
+          {LINKS.map((l) => (
+            <a
+              href={l.url}
+              target="_blank"
+              rel="noopener"
+              class="flex items-center gap-3 rounded-xl px-4 py-3 transition hover:bg-fg/5"
+            >
+              <span class="flex-1">
+                <b class="block">{l.name}</b>
+                <span class="text-sm text-dim">{l[lang]}</span>
+              </span>
+              <Icon name="ArrowUpRight" size={18} />
+            </a>
+          ))}
+        </div>
+      </details>
     </nav>
     <div class="flex items-center gap-2 justify-self-end">
       <a
@@ -99,6 +124,23 @@ const other = lang === 'vi' ? 'en' : 'vi';
           {t}
         </a>
       ))}
+      <details class="group">
+        <summary class="flex cursor-pointer list-none items-center justify-between py-3 text-lg font-bold [&::-webkit-details-marker]:hidden">
+          {T.links}
+          <Icon name="ChevronDown" size={20} class="transition group-open:rotate-180" />
+        </summary>
+        <div class="mb-2 grid border-l-2 border-line pl-4">
+          {LINKS.map((l) => (
+            <a href={l.url} target="_blank" rel="noopener" class="flex items-center gap-3 py-2.5">
+              <span class="flex-1">
+                <b class="block">{l.name}</b>
+                <span class="text-sm text-dim">{l[lang]}</span>
+              </span>
+              <Icon name="ArrowUpRight" size={18} />
+            </a>
+          ))}
+        </div>
+      </details>
       <a
         href={switchPath(Astro.url)}
         hreflang={other}

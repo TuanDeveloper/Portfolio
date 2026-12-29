@@ -894,21 +894,25 @@ main {
 
 /* điện thoại */
 @media (width < 40rem) {
-  /* hai nút cùng hàng, nút vào nhà chiếm trọn hàng dưới */
+  /* hai nút cùng hàng, máy hẹp quá thì mỗi nút một hàng */
   .hero-text .flex {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
     gap: 0.65rem;
   }
   .hero-text :is(.block-btn, .go) {
+    flex: 1 1 auto;
     justify-content: center;
     gap: 0.5rem;
     padding-inline: 0.5rem;
     white-space: nowrap;
   }
-  .hero-text [data-enter] {
-    order: 1;
-    grid-column: 1 / -1;
+  /* email dài: thu chữ theo bề rộng máy để không tràn khung */
+  .direct a {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: clamp(0.8rem, 4.1vw, 1rem);
+  }
+  .direct svg {
+    flex: none;
   }
   #cach-lam {
     padding-block: 1.75rem 2.5rem;
@@ -970,10 +974,6 @@ main {
   }
 }
 @media (width < 22.5rem) {
-  .hero-text .block-btn svg,
-  .hero-text .go:not([data-enter]) svg {
-    display: none;
-  }
   .jobs details > div {
     gap: 0.6rem 0.8rem;
     margin-left: 0;

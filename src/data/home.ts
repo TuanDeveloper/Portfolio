@@ -31,8 +31,19 @@ export const STORY: { title: string; text: string }[] = [
   },
 ];
 
-/** Công cụ lên lịch và đăng bài của Tuấn: nút ở đầu trang, trên menu và trong máy tính ở phòng. */
+/** Công cụ lên lịch và đăng bài của Tuấn: trong nút Web liên kết và trong máy tính ở phòng. */
 export const SOCIAL = { name: 'TT Social', url: 'https://social.tuanmentor.com' };
+
+/** Các web khác, nằm trong nút Web liên kết trên thanh menu. Có web mới thì thêm một dòng. */
+export const LINKS = [
+  { ...SOCIAL, vi: 'Lên lịch và đăng bài lên mọi kênh', en: 'Schedule and post to every channel' },
+  {
+    name: 'Arka Interactive',
+    url: 'https://arkainteractive.click',
+    vi: 'Biến kịch bản thành video hoạt hình',
+    en: 'Turn a script into an animated video',
+  },
+];
 
 export const ABOUT = [
   'Tôi là lập trình viên và cũng là giảng viên.',
