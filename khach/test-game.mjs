@@ -10,6 +10,7 @@ import {
   HEAL,
   KNIFE,
   LOW,
+  PAD,
   MAPS,
   MOVE,
   rayBody,
@@ -92,8 +93,12 @@ const run = (w, p, [dx, dz], secs, hop = () => true) => {
     map.push(c);
     const floor = map.under(c.x, c.z, BODY.r, c.y);
     let landed = false;
-    if (c.y > floor || rise > 0 || hop(t, c)) {
-      if (c.y <= floor && rise <= 0) rise = MOVE.jump;
+    if (c.y > floor || rise > 0 || hop(t, c) || (!floor && map.pad(c.x, c.z))) {
+      if (c.y <= floor && rise <= 0) {
+        const pad = !floor && map.pad(c.x, c.z);
+        rise = pad ? PAD.push : MOVE.jump;
+        if (pad) w.g.move(p.id, [c.x, c.y, c.z, 0, 0], w.now);
+      }
       rise -= MOVE.fall / 60;
       c.y += rise / 60;
       if (c.y <= floor) {
@@ -122,7 +127,8 @@ test('nhảy: qua và đứng lên được mọi vật cản thấp, vật cao 
         const [a] = w.ps;
         const from = (dx ? b.hw : b.hd) + 1.1;
         const [x, z] = [b.x - dx * from, b.z - dz * from];
-        if (m.blocked(x, z, BODY.r)) continue;
+        // chỗ có bệ nhảy thì xét ở bài riêng
+        if (m.blocked(x, z, BODY.r) || m.pad(x, z)) continue;
         w.put(a, x, z);
         const way = run(w, a, [dx, dz], 1.2);
         const over = way.some(([px, , pz]) => dx * (px - b.x) + dz * (pz - b.z) > 0);
@@ -167,8 +173,8 @@ test('nhảy: đi xuyên vật thấp, đứng lơ lửng, bay cao quá đều b
   back([5, 0.8, 5.6], 'nhảy chưa tới nóc');
   w.put(a, -2.6, 0);
   back([0, 1.6, 0], 'lên nóc vật cao');
-  back([-2.6, 1.8, 0.1], 'cao hơn sức nhảy');
   w.put(a, -16, 0);
+  back([-16, 1.8, 0.1], 'cao hơn sức nhảy');
   for (let i = 0; i < 40; i++) w.g.move(a.id, [-16, 1.1, 0, 0, 0], (w.now += 50));
   assert.equal(a.y, 0, 'cao bằng nóc nhưng dưới chân không có gì thì rơi');
   // đứng trên nóc rồi bước ra ngoài mà không rơi
@@ -177,6 +183,57 @@ test('nhảy: đi xuyên vật thấp, đứng lơ lửng, bay cao quá đều b
   let z = 4.5;
   for (let i = 0; i < 60; i++) w.g.move(a.id, [5, 1.1, (z += 0.1), 0, 0], (w.now += 50));
   assert.equal(a.y, 0, 'không đi bộ trên không được');
+});
+test('bệ nhảy: chỗ đặt hợp lệ, hất lên được nóc cao gần đó, đi tiếp trên nóc và rơi xuống đều êm', () => {
+  for (const [i, m] of MAPS.entries()) {
+    assert.equal(m.pads.length, 4);
+    for (const [x, z] of m.pads) {
+      const name = `${m.name} ${x},${z}`;
+      assert.ok(!m.blocked(x, z, BODY.r), name);
+      for (const [a, b] of [...m.spawns, ...m.packs])
+        assert.ok(Math.hypot(a - x, b - z) > 1.5, name);
+      let landed = 0;
+      for (let k = 0; k < 16; k++)
+        // giữ phím chạy từng này giây rồi thả giữa chừng, như người lái để đáp xuống nóc
+        for (const hold of [0.5, 0.7, 0.9, 1.1]) {
+          const way = [Math.sin((k * Math.PI) / 8), Math.cos((k * Math.PI) / 8)];
+          const w = make(1, false, i);
+          const [a] = w.ps;
+          w.put(a, x, z);
+          const path = [
+            ...run(w, a, way, hold, () => false),
+            ...run(w, a, [0, 0], 1.2, () => false),
+          ];
+          if (a.y > LOW && a.y === m.under(a.x, a.z, BODY.r, a.y)) landed++;
+          // bước tiếp khỏi mép thì rơi xuống sàn
+          run(w, a, way, 2.5, () => false);
+          assert.ok(Math.max(...path.map((p) => p[1])) > 3.4, name + ' bị hất lên');
+          assert.equal(w.of('ve').length, 0, `${name} hướng ${k} giữ ${hold}`);
+        }
+      assert.ok(landed, name + ' lên được nóc');
+    }
+  }
+});
+test('bệ nhảy: không ở gần bệ thì không bay cao được, bay mãi cũng bị kéo xuống', () => {
+  const w = make(1);
+  const [a] = w.ps;
+  w.put(a, -16, 0);
+  w.g.move(a.id, [-16, 3.5, 0, 0, 0], (w.now += 200));
+  assert.equal(a.y, 0);
+  const [x, z] = MAPS[0].pads[0];
+  w.put(a, x, z);
+  w.g.move(a.id, [x, 5, z, 0, 0], (w.now += 200));
+  assert.equal(a.y, 0, 'cao hơn sức bệ');
+  for (let i = 0; i < 60; i++) w.g.move(a.id, [x, 3.9, z, 0, 0], (w.now += 50));
+  assert.equal(a.y, 0, 'treo trên bệ mãi không được');
+  // rời bệ, chạm sàn rồi thì hết được bay cao
+  w.put(a, x, z);
+  w.g.move(a.id, [x, 0, z, 0, 0], (w.now += 100));
+  w.g.move(a.id, [x - 2.5, 0, z, 0, 0], (w.now += 600));
+  w.g.move(a.id, [x - 4, 0, z, 0, 0], (w.now += 400));
+  assert.equal(a.x, x - 4);
+  w.g.move(a.id, [x - 4, 3, z, 0, 0], (w.now += 200));
+  assert.equal(a.y, 0);
 });
 test('đổi bản đồ: mỗi trận một cái rồi xoay vòng, ai cũng hồi sinh đúng chỗ của bản đồ mới', () => {
   const w = make(2, true);

@@ -12,6 +12,7 @@ import {
   KNIFE,
   MAPS,
   MOVE,
+  PAD,
   rayBody,
   scatter,
   SWAP,
@@ -25,7 +26,7 @@ import { buildEffects, buildSound } from './effects';
 import { connect } from './net';
 import type { Line, Lost, News, Score, Spot } from './net';
 import { buildCrowd } from './players';
-import { buildBombs, buildGuide, buildPacks, portraits } from './weapons';
+import { buildBombs, buildGuide, buildPacks, buildPads, portraits } from './weapons';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const host = el('game');
@@ -87,6 +88,7 @@ async function boot() {
   const bombs = buildBombs(scene, () => map);
   const guide = buildGuide(scene);
   const packs = buildPacks(scene, still, map.packs);
+  const pads = buildPads(scene, still, map.pads);
   /** Dựng sẵn bản đồ `no` lúc nghỉ giữa trận để khi vào trận không khựng. */
   const prepare = async (no: number) => {
     if (spare?.no === no || arena.no === no) return;
@@ -105,6 +107,7 @@ async function boot() {
     scene.add(arena.group);
     arena.dress(scene);
     packs.place(map.packs);
+    pads.place(map.pads);
     fx.clean();
   };
 
@@ -730,10 +733,18 @@ async function boot() {
       pos.z += (z * cos + x * sin) * MOVE.speed * s;
       map.push(pos);
       ground += s;
-      // mặt đứng dưới chân: sàn hoặc nóc vật cản thấp
+      // mặt đứng dưới chân: sàn hoặc nóc vật cản
       const floor = map.under(pos.x, pos.z, BODY.r, pos.y);
-      if (pos.y > floor || rise > 0 || (c.hop && ground > REST)) {
-        if (pos.y <= floor && rise <= 0) rise = MOVE.jump;
+      const pad = !floor && pos.y <= 0 && rise <= 0 && map.pad(pos.x, pos.z);
+      if (pos.y > floor || rise > 0 || pad || (c.hop && ground > REST)) {
+        if (pad) {
+          rise = PAD.push;
+          // báo ngay lúc giẫm bệ, để máy chủ biết vì sao bay cao
+          tell();
+          pads.fire(pos.x, pos.z);
+          sound.spring();
+          buzz(25);
+        } else if (pos.y <= floor && rise <= 0) rise = MOVE.jump;
         rise -= MOVE.fall * s;
         pos.y += rise * s;
         ground = 0;
@@ -886,6 +897,7 @@ async function boot() {
     shake = Math.max(0, shake - dt * 2.5);
     kick *= Math.exp(-dt * 14);
     packs.tick(line && joined ? line.now() : now);
+    pads.tick(now, dt);
     if (say.textContent && !back && now > sayEnd) put(say, '');
     const mine = crowd.all.get(id);
     if (!line || !joined || !mine) {

@@ -9,8 +9,10 @@ export const BODY = { r: 0.42, tall: 1.9, hit: 0.42, eye: 1.45 };
 export const HEAD = 1.28;
 /** Tốc độ chạy (m/giây), lực nhảy và trọng lực: nhảy cao khoảng 1,5 m, đủ qua vật cản thấp 1,1 m. */
 export const MOVE = { speed: 6, jump: 7, fall: 16 };
-/** Vật cản thấp hơn mức này thì nhảy lên đứng được; cao hơn thì chặn hẳn, dù đang ở độ cao nào. */
+/** Vật cản thấp hơn mức này thì đứng dưới sàn nhảy lên được; cao hơn thì phải nhờ bệ nhảy. */
 export const LOW = 1.4;
+/** Bệ nhảy: bán kính (m) và lực hất, cao khoảng 4,1 m nên lên được mọi nóc. */
+export const PAD = { r: 0.75, push: 11.5 };
 /** Tầm xa nhất của một tia. */
 export const FAR = 60;
 /**
@@ -145,7 +147,15 @@ export const FLY = 1 / 60;
 
 const at = (b, x, z, r) => Math.abs(x - b.x) < b.hw + r && Math.abs(z - b.z) < b.hd + r;
 /** Vật cản này có chặn người đang ở độ cao y không. */
-const stops = (b, y) => b.h > LOW || y < b.h - 0.02;
+const stops = (b, y) => y < b.h - 0.02;
+
+/** Khoảng cách từ điểm p tới đoạn thẳng ab. */
+function near(p, a, b) {
+  const [x, z] = [b[0] - a[0], b[1] - a[1]];
+  const t = ((p[0] - a[0]) * x + (p[1] - a[1]) * z) / (x * x + z * z || 1);
+  const k = Math.max(0, Math.min(1, t));
+  return Math.hypot(a[0] + x * k - p[0], a[1] + z * k - p[1]);
+}
 
 /**
  * Một bản đồ. Nhiều phòng trong máy chủ có thể đang chơi các bản đồ khác nhau cùng lúc, nên mọi phép tính
@@ -154,22 +164,26 @@ const stops = (b, y) => b.h > LOW || y < b.h - 0.02;
 class San {
   /**
    * `size` nửa bề rộng (x) và nửa bề sâu (z); `blocks` vật cản không xoay; `spawns` chỗ hồi sinh;
-   * `packs` chỗ đặt hộp máu; `ways` các điểm robot đi qua, ngoài những chỗ hồi sinh.
+   * `packs` chỗ đặt hộp máu; `pads` bệ nhảy, luôn nằm trên sàn; `ways` các điểm robot đi qua, ngoài những chỗ hồi sinh.
    * @param {{ name: string, size: { x: number, z: number },
    *   blocks: { x: number, z: number, hw: number, hd: number, h: number }[],
-   *   spawns: number[][], packs: number[][], ways: number[][] }} plan
+   *   spawns: number[][], packs: number[][], pads: number[][], ways: number[][] }} plan
    */
-  constructor({ name, size, blocks, spawns, packs, ways }) {
+  constructor({ name, size, blocks, spawns, packs, pads, ways }) {
     this.name = name;
     this.size = size;
     this.blocks = blocks;
     this.spawns = spawns;
     this.packs = packs;
+    this.pads = pads;
     this.nodes = [...spawns, ...ways];
-    /** Với mỗi điểm là những điểm đi thẳng tới được. */
+    /** Với mỗi điểm là những điểm đi thẳng tới được mà không giẫm vào bệ nhảy (robot không biết nhảy). */
     this.links = this.nodes.map((a, i) =>
       this.nodes.flatMap((b, k) =>
-        k !== i && Math.hypot(a[0] - b[0], a[1] - b[1]) < 15 && this.clear(a, b, BODY.r + 0.1)
+        k !== i &&
+        Math.hypot(a[0] - b[0], a[1] - b[1]) < 15 &&
+        this.clear(a, b, BODY.r + 0.1) &&
+        !pads.some((p) => near(p, a, b) < PAD.r)
           ? [k]
           : [],
       ),
@@ -185,12 +199,17 @@ class San {
     );
   }
 
-  /** Độ cao của mặt đứng ngay dưới chân người đang ở độ cao y: sàn hoặc nóc vật cản thấp. */
+  /** Độ cao của mặt đứng ngay dưới chân người đang ở độ cao y: sàn hoặc nóc vật cản. */
   under(x, z, r, y) {
     let top = 0;
     for (const b of this.blocks)
       if (b.h > top && b.h <= y + 0.02 && !stops(b, y) && at(b, x, z, r)) top = b.h;
     return top;
+  }
+
+  /** Chỗ này có nằm trên bệ nhảy không; `more` là nới thêm ra ngoài mép (m). */
+  pad(x, z, more = 0) {
+    return this.pads.some((k) => Math.hypot(k[0] - x, k[1] - z) < PAD.r + more);
   }
 
   /** Đẩy người chơi ra khỏi vật cản và giữ trong sân; sửa thẳng vào p. */
@@ -302,6 +321,8 @@ export const MAPS = [
     ],
     spawns: [...corners(16, 12), ...sides(16, 0), ...ends(0, 12)],
     packs: [...sides(11.5, 0), ...ends(0, 5)],
+    // hai bệ sau nằm ở đầu tường, hất dọc theo nóc (tường mỏng, nhảy ngang là bay qua luôn)
+    pads: [...sides(3.4, 0), [5.6, -8], [-5.6, 8]],
     ways: [
       ...corners(7, 11),
       ...corners(11, 8),
@@ -325,6 +346,7 @@ export const MAPS = [
     ],
     spawns: [...corners(13.2, 10.2), ...sides(13.2, 0), ...ends(0, 10.6)],
     packs: [...sides(8.4, 0), ...ends(0, 4.6)],
+    pads: corners(8.35, 3.6),
     ways: [
       ...corners(8.35, 5.5),
       ...corners(8.35, 10.3),
@@ -352,6 +374,7 @@ export const MAPS = [
     ],
     spawns: [...corners(20, 13), ...sides(20, 0), ...ends(0, 13)],
     packs: [...sides(14, 0), ...ends(0, 4.5)],
+    pads: [...sides(3, 0), ...sides(16.5, 0)],
     ways: [
       ...corners(19.5, 7),
       ...corners(16, 11),

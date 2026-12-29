@@ -1,13 +1,14 @@
 /** Hình bốn khẩu súng (theo thứ tự GUNS trong khach/src/san.js), dao, bom và hộp máu. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { aim, BOMB, FLY, toss } from '../../../khach/src/san.js';
+import { aim, BOMB, FLY, PAD, toss } from '../../../khach/src/san.js';
 import { pool } from '../nha/kit';
 import type { San } from './arena';
 
 const WHITE = 0xe4e9f7;
 const DARK = 0x1a2350;
 const GREEN = 0x5ff0a8;
+const VIOLET = 0xb06bff;
 /** Màu vạch sáng để phân biệt súng từ xa. */
 export const GLOW = [0x4fe0ff, 0xffc14f, 0xff7a3d, 0xc58bff];
 /** Đầu nòng cách vai bao xa. */
@@ -227,6 +228,73 @@ export function buildGuide(scene: THREE.Scene) {
       disc.position.set(b.p[0]!, b.p[1]! - BOMB.r + 0.04, b.p[2]!);
       group.visible = true;
       return b.p;
+    },
+  };
+}
+
+/** Bệ nhảy: mặt bệ tím, vòng sáng bay lên; mỗi bản đồ có số bệ bằng nhau, đổi bản đồ thì dời chỗ. */
+export function buildPads(scene: THREE.Scene, still: boolean, list: number[][]) {
+  const base = new THREE.CylinderGeometry(PAD.r, PAD.r + 0.08, 0.08, 32);
+  const hoop = new THREE.TorusGeometry(PAD.r - 0.06, 0.035, 8, 40).rotateX(Math.PI / 2);
+  // mũi tên chỉ lên, nằm trên mặt bệ và luôn quay vào giữa sân
+  const arrow = new THREE.Shape();
+  arrow.moveTo(0, 0.42);
+  for (const [x, y] of [
+    [0.4, 0],
+    [0.4, -0.24],
+    [0, 0.16],
+    [-0.4, -0.24],
+    [-0.4, 0],
+  ])
+    arrow.lineTo(x!, y!);
+  const sign = new THREE.ShapeGeometry(arrow).rotateX(-Math.PI / 2);
+  const dark = mat(DARK);
+  const glow = light(VIOLET, 1.5);
+  const wave = () =>
+    new THREE.MeshBasicMaterial({
+      color: VIOLET,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+  const spots = list.map(() => {
+    const g = new THREE.Group();
+    const top = new THREE.Mesh(sign, glow);
+    top.position.y = 0.09;
+    const edge = new THREE.Mesh(hoop, glow);
+    edge.position.y = 0.08;
+    const halo = pool(VIOLET, 1.7, 0, 0, 0.55);
+    halo.position.y = 0.06;
+    const waves = [0, 1].map(() => new THREE.Mesh(hoop, wave()));
+    const slab = new THREE.Mesh(base, dark);
+    slab.position.y = 0.04;
+    g.add(slab, top, edge, halo, ...waves);
+    scene.add(g);
+    return { g, waves, hit: 0 };
+  });
+  const place = (at: number[][]) =>
+    at.forEach(([x, z], i) => {
+      const { g } = spots[i]!;
+      g.position.set(x!, 0, z!);
+      g.rotation.y = Math.atan2(-x!, -z!) + Math.PI;
+    });
+  place(list);
+  return {
+    place,
+    /** Có người vừa giẫm ở (x, z): vòng sáng vọt lên một nhịp. */
+    fire(x: number, z: number) {
+      for (const s of spots)
+        if (Math.hypot(s.g.position.x - x, s.g.position.z - z) < PAD.r + 0.6) s.hit = 1;
+    },
+    tick(now: number, dt: number) {
+      for (const s of spots) {
+        s.hit = Math.max(0, s.hit - dt * 2.5);
+        s.waves.forEach((w, i) => {
+          const k = still ? 0.3 + i * 0.3 : (now / 1400 + i / 2) % 1;
+          w.position.y = 0.1 + k * (0.9 + s.hit * 1.8);
+          w.material.opacity = (1 - k) * (0.55 + s.hit * 0.45);
+        });
+      }
     },
   };
 }

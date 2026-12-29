@@ -15,9 +15,9 @@ import {
   HEAD,
   HEAL,
   KNIFE,
-  LOW,
   MAPS,
   MOVE,
+  PAD,
   rayBody,
   scatter,
   SWAP,
@@ -44,8 +44,14 @@ const BACK = 400;
 const SLACK = 1.15;
 const BURST = 4;
 const HOP = MOVE.jump ** 2 / (2 * MOVE.fall);
-/** Bay lâu nhất có thể: nhảy từ nóc vật cản thấp xuống sàn (giây). */
-const AIR = (MOVE.jump + Math.sqrt(MOVE.jump ** 2 + 2 * MOVE.fall * LOW)) / MOVE.fall;
+/** Bệ nhảy hất cao tới đâu (m). */
+const FLING = PAD.push ** 2 / (2 * MOVE.fall);
+const TALL = Math.max(...MAPS.flatMap((m) => m.blocks.map((b) => b.h)));
+/** Bay lâu nhất có thể (giây): bị bệ hất lên rồi rơi về sàn, hoặc nhảy từ nóc cao nhất xuống. */
+const AIR = Math.max(
+  (2 * PAD.push) / MOVE.fall,
+  (MOVE.jump + Math.sqrt(MOVE.jump ** 2 + 2 * MOVE.fall * TALL)) / MOVE.fall,
+);
 /** Robot: chậm hơn và bắn yếu hơn người. */
 const BOT = {
   speed: 3.4,
@@ -207,6 +213,8 @@ export class Tran {
       // lúc rời mặt đứng (0 là đang đứng) và độ cao của mặt đứng gần nhất
       air: 0,
       base: 0,
+      // đang bay vì bệ nhảy hất
+      flung: false,
       told: 0,
       trail: [],
       // robot: điểm đang tới, điểm vừa rời, mục tiêu và lúc nhìn thấy
@@ -238,11 +246,14 @@ export class Tran {
     const d = Math.hypot(x - p.x, z - p.z);
     const floor = this.map.under(x, z, BODY.r + 0.05, y + 0.05);
     const up = y > floor + 0.05;
+    // nới quanh bệ, vì tin tới theo từng nhịp chứ không đúng lúc giẫm vào bệ
+    const near = this.map.pad(x, z, 0.5) || this.map.pad(p.x, p.z, 0.5);
+    const top = Math.max(p.base + HOP, near || p.flung ? FLING : 0);
     const long = up && p.air && now - p.air > AIR * 1000 + 350;
     if (
       d > p.run + 0.05 ||
       y < -0.02 ||
-      y > p.base + HOP + 0.1 ||
+      y > top + 0.1 ||
       long ||
       // nới độ cao một chút, vì tin tới theo từng nhịp chứ không đúng lúc chân chạm mép
       this.map.blocked(x, z, BODY.r - 0.07, y + 0.1) ||
@@ -262,6 +273,7 @@ export class Tran {
       p.seen = now;
     p.run -= d;
     p.air = up ? p.air || now : 0;
+    p.flung = near || (up && p.flung);
     if (!up) p.base = floor;
     Object.assign(p, { x, y: Math.max(0, y), z, yaw, pitch });
   }

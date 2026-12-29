@@ -327,6 +327,12 @@ export function buildSound() {
       noise(1800, 60, 0.7, 0.5 * near);
       tone(130, 32, 0.6, 0.35 * near, 'sine');
     },
+    /** Bệ nhảy hất lên. */
+    spring(near = 1) {
+      if (near <= 0.01) return;
+      tone(170, 760, 0.28, 0.16 * near, 'triangle');
+      noise(700, 3200, 0.22, 0.1 * near);
+    },
     heal: () => [440, 554, 740].forEach((f, i) => tone(f, f, 0.13, 0.1, 'sine', i * 0.07)),
     /** Trúng đầu: thêm tiếng đanh. */
     head() {
