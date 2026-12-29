@@ -35,6 +35,15 @@ const LAG = 100;
 /** Nhịp báo chỗ đứng cho máy chủ (giây), và thời gian chạm đất tối thiểu giữa hai lần nhảy. */
 const TELL = 1 / 15;
 const REST = 0.12;
+/** Hạ tiếp trong khoảng này thì tính là liền tay (ms). */
+const COMBO = 4500;
+const CHEER = ['', '', 'Hạ đôi!', 'Hạ ba!', 'Hạ bốn!', 'Không ai cản nổi!'];
+/** Hạ từng này mạng mà chưa chết thì báo cho cả phòng. */
+const STREAK = 5;
+/** Màn hình giật mỗi phát, theo thứ tự GUNS (radian). */
+const KICK = [0.012, 0.007, 0.045, 0.055];
+/** Số mạng nhiều nhất trong một trận, giữ trên máy của khách. */
+const BEST = 'nha-ky-luc';
 
 boot().catch((e) => {
   console.error(e);
@@ -161,9 +170,20 @@ async function boot() {
   /** Đang giữ nút để ngắm bom. */
   let arming = false;
   let landing: number[] = [];
+  /** Máy quay lùi ra để ngắm bom, 0 đến 1. */
+  let wide = 0;
   /** Mức phóng to của súng ngắm, 0 đến 1; và máy quay đang rung vì bom nổ gần. */
   let near = 0;
   let shake = 0;
+  /** Màn hình hất lên vì súng giật (radian); chỉ hình rung chứ hướng bắn không lệch. */
+  let kick = 0;
+  /** Số mạng hạ liền tay (cách nhau dưới COMBO ms), lần hạ gần nhất, và số mạng mỗi người hạ từ lúc sống lại. */
+  let combo = 0;
+  let felled = 0;
+  const runs = new Map<number, number>();
+  let killerId = 0;
+  let beat = 0;
+  let tock = 0;
   const blast = new THREE.Vector3();
   /** Giờ của trang lúc nạp xong, và lúc được bắn viên kế. */
   let loaded = 0;
@@ -181,9 +201,10 @@ async function boot() {
   const nameOf = (n: number) => (n === id ? 'Bạn' : (crowd.all.get(n)?.name ?? 'Ai đó'));
   const say = el('say');
   let sayEnd = 0;
-  /** Dòng chữ lớn giữa màn hình, tự tắt sau `s` giây. */
-  const shout = (text: string, s = 2) => {
+  /** Dòng chữ lớn giữa màn hình, tự tắt sau `s` giây; `pop` thì bật to lên một nhịp. */
+  const shout = (text: string, s = 2, pop = false) => {
     put(say, text);
+    if (pop && !still) say.animate([{ scale: 1.5 }, { scale: 1 }], 180);
     sayEnd = performance.now() + s * 1000;
   };
   const feed = (text: string, mine: boolean) => {
@@ -254,6 +275,61 @@ async function boot() {
   const flashHit = blink(el('cross'), 'hit', 110);
   const flashHeal = blink(el('life'), 'heal', 500);
   const flashHurt = blink(el('hurt'), 'on', 90);
+
+  const flashKill = blink(el('cross'), 'kill', 260);
+  /** Điện thoại rung theo nhịp này; iPhone không hỗ trợ thì thôi. */
+  const buzz = (beats: number | number[]) => {
+    if (touch) navigator.vibrate?.(beats);
+  };
+  /** Số máu vừa lấy được, bay lên từ chỗ trúng. */
+  const digits = Array.from({ length: 10 }, () => {
+    const e = document.createElement('b');
+    el('digits').append(e);
+    return { e, at: new THREE.Vector3(), life: 0, side: 0 };
+  });
+  let nextDigit = 0;
+  const count = (n: number, at: THREE.Vector3, head: boolean) => {
+    const g = digits[nextDigit++ % digits.length]!;
+    g.at.copy(at);
+    g.at.y += 0.35;
+    g.life = 1;
+    g.side = Math.random() * 44 - 22;
+    put(g.e, String(n));
+    g.e.classList.toggle('head', head);
+  };
+  const flat = new THREE.Vector3();
+  const drift = (dt: number) => {
+    for (const g of digits) {
+      if (g.life <= 0) continue;
+      g.life -= dt * 1.3;
+      flat.copy(g.at).project(camera);
+      const seen = g.life > 0 && flat.z < 1;
+      g.e.style.opacity = seen ? String(Math.min(1, g.life * 2.5)) : '0';
+      if (!seen) continue;
+      const x = ((flat.x + 1) / 2) * host.clientWidth + g.side;
+      const y = ((1 - flat.y) / 2) * host.clientHeight - (1 - g.life) * 46;
+      g.e.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    }
+  };
+  /** Hết trận: so với kỷ lục cũ rồi ghi dưới bảng điểm. */
+  const paintBest = () => {
+    const mine = resting ? (score.find((s) => s.id === id)?.kills ?? 0) : 0;
+    let best = 0;
+    try {
+      best = Number(localStorage.getItem(BEST)) || 0;
+      if (mine > best) localStorage.setItem(BEST, String(mine));
+    } catch {
+      // trình duyệt không cho lưu: chỉ so trong trận này
+    }
+    put(
+      el('best'),
+      !resting || !Math.max(mine, best)
+        ? ''
+        : mine > best
+          ? `Kỷ lục mới của bạn: ${mine} mạng`
+          : `Kỷ lục của bạn: ${best} mạng`,
+    );
+  };
 
   // ---------- màn chờ ----------
   const go = el<HTMLButtonElement>('go');
@@ -330,6 +406,11 @@ async function boot() {
       bomb(step) {
         if (step === 'nem' && arming) toss(performance.now());
         arming = step === 'ngam';
+        // xong thì nhìn tiếp đúng hướng máy quay đang nhìn, không hất lên trời
+        if (!arming) {
+          c.pitch = gaze();
+          wide = 0;
+        }
       },
     },
   );
@@ -384,6 +465,7 @@ async function boot() {
     ammo = GUNS[gun]!.clip;
     loaded = next = asked = cut = threw = 0;
     left = BOMB.count;
+    combo = kick = wide = 0;
     blade = c.zoom = arming = false;
     put(el('gun-note'), '');
     paintLife();
@@ -397,6 +479,9 @@ async function boot() {
     if (!o) return;
     const at = n === id ? pos : o.body.root.position;
     crowd.muzzle(o, from);
+    // hoa cải bắn nhiều tia một lúc thì chỉ lóe một lần
+    if (o.kick < 1) fx.flash(from, o.gun);
+    o.kick = 1;
     to.set(at.x + d[0]! * far, at.y + BODY.eye + d[1]! * far, at.z + d[2]! * far);
     fx.ray(from, to, o.color);
   };
@@ -420,6 +505,7 @@ async function boot() {
     const high = m.how === 'sung' && src ? src.y + BODY.eye + Math.tan(pitch) * far - at.y : 1.15;
     wound.copy(at).addScaledVector(way, -0.25);
     wound.y += THREE.MathUtils.clamp(high, 0.4, 1.7);
+    if (m.by === id && m.id !== id) count(Math.max(1, q.hp - m.hp), wound, !!m.head);
     const big = m.id === id ? 0.5 : THREE.MathUtils.clamp(0.9 + wound.distanceTo(pos) / 14, 1, 2.2);
     fx.bleed(wound, way, Math.max(10, q.hp - m.hp), big);
     q.hp = m.hp;
@@ -431,6 +517,7 @@ async function boot() {
       case 'chao':
         crowd.clear();
         bombs.clear();
+        runs.clear();
         travel(m.map);
         packs.set(m.packs);
         id = m.me;
@@ -470,6 +557,8 @@ async function boot() {
         crowd.news(m.at, m.list);
         const mine = m.list.find((r) => r[0] === id);
         if (mine && mine[6] !== hp) {
+          // vừa hạ được đối thủ nên được hồi máu
+          if (mine[6] > hp && !back) flashHeal();
           hp = mine[6];
           paintLife();
         }
@@ -525,6 +614,8 @@ async function boot() {
         if (m.by === id && m.id !== id) {
           flashHit();
           sound.hit();
+          if (m.head) sound.head();
+          buzz(m.head ? 35 : 15);
         }
         if (m.id === id) {
           hp = m.hp;
@@ -536,6 +627,7 @@ async function boot() {
             el('hurt').style.setProperty('--from', `${side.toFixed(2)}rad`);
           }
           flashHurt();
+          buzz(60);
         }
         break;
       case 'ha': {
@@ -548,13 +640,32 @@ async function boot() {
         const mine = m.by === id || m.id === id;
         if (m.by === m.id) feed(`${nameOf(m.id)} tự dính bom`, mine);
         else feed(`${nameOf(m.by)} hạ ${m.id === id ? 'bạn' : nameOf(m.id)}${by}`, mine);
-        if (m.by === id && m.id !== id) shout(`Bạn hạ ${nameOf(m.id)}`, 1.5);
+        const ran = runs.get(m.id) ?? 0;
+        runs.delete(m.id);
+        if (m.by !== m.id) {
+          const run = (runs.get(m.by) ?? 0) + 1;
+          runs.set(m.by, run);
+          if (run % STREAK === 0) feed(`${nameOf(m.by)} đã hạ liền ${run} mạng`, m.by === id);
+          if (ran >= STREAK) feed(`${nameOf(m.by)} chặn chuỗi ${ran} mạng`, m.by === id);
+        }
+        if (m.by === id && m.id !== id) {
+          const now = performance.now();
+          combo = now - felled < COMBO ? combo + 1 : 1;
+          felled = now;
+          const cheer = CHEER[Math.min(combo, CHEER.length - 1)];
+          shout(cheer || `Bạn hạ ${nameOf(m.id)}`, 1.5, true);
+          flashKill();
+          sound.kill(combo);
+          buzz([30, 40, 70]);
+        }
         if (m.id !== id) break;
         back = m.back;
         hp = 0;
+        killerId = m.by;
         killer = m.by === id ? 'Bạn tự dính bom' : `${nameOf(m.by)} hạ bạn${by}`;
         paintLife();
         sound.down();
+        buzz([120, 60, 160]);
         break;
       }
       case 'diem':
@@ -571,6 +682,8 @@ async function boot() {
         packs.set(m.packs);
         paintScore();
         paintBoard();
+        paintBest();
+        runs.clear();
         if (resting) {
           sound.win();
           setTimeout(() => void prepare((m.map + 1) % MAPS.length), 1500);
@@ -639,9 +752,11 @@ async function boot() {
 
   const shoulder = new THREE.Vector3();
   const mark = new THREE.Vector3();
+  /** Đang ngắm bom mà ngước lên thì máy quay chỉ ngước theo một phần, để luôn thấy chỗ bom rơi. */
+  const gaze = () => (c.pitch > 0 ? c.pitch * (1 - 0.8 * wide) : c.pitch);
   /** Máy quay sau vai phải; trả về khoảng cách tới nhân vật. */
   const film = () => {
-    const d = aim(c.yaw, c.pitch) as [number, number, number];
+    const d = aim(c.yaw, gaze()) as [number, number, number];
     const right = [-Math.cos(c.yaw), 0, Math.sin(c.yaw)] as [number, number, number];
     const head: [number, number, number] = [pos.x, pos.y + 1.85 + (BODY.eye - 1.85) * near, pos.z];
     // phóng to thì máy quay nhập vào mắt nhân vật
@@ -651,10 +766,12 @@ async function boot() {
     shoulder.set(head[0] + right[0] * side, head[1], head[2] + right[2] * side);
     const s = shoulder.toArray();
     const behind: [number, number, number] = [-d[0], -d[1], -d[2]];
-    const far = (1 - near) * Math.max(0, Math.min(3.5, map.ray(s, behind, 4) - 0.25));
+    const far =
+      (1 - near) * Math.max(0, Math.min(3.5 + wide * 1.5, map.ray(s, behind, 5.5) - 0.25));
     camera.position.set(s[0] - d[0] * far, s[1] - d[1] * far, s[2] - d[2] * far);
     mark.set(s[0] + d[0], s[1] + d[1], s[2] + d[2]);
     camera.lookAt(mark);
+    if (!still) camera.rotateX(kick);
     if (shake > 0) {
       camera.position.x += (Math.random() - 0.5) * shake * 0.16;
       camera.position.y += (Math.random() - 0.5) * shake * 0.16;
@@ -677,6 +794,48 @@ async function boot() {
     const flat = Math.hypot(x, z);
     return { yaw: Math.atan2(x, z), pitch: Math.atan2(y, flat), far: Math.hypot(x, y, z) };
   };
+  /**
+   * Ngón tay khó ngắm bằng chuột, nên trên màn cảm ứng: tâm lướt qua đối thủ đang thấy được thì chậm lại,
+   * đang bắn thì kéo nhẹ theo chiều ngang. Không tự ngắm lên đầu và không chạm tới người khuất sau tường.
+   */
+  const assist = (dt: number) => {
+    c.slow = 1 / camera.zoom;
+    if (!touch || !c.active || back || blade || arming || resting) return;
+    const eye = [pos.x, pos.y + BODY.eye, pos.z];
+    let near = Infinity;
+    let pull = [0, 0];
+    for (const o of crowd.all.values()) {
+      if (o.id === id || o.hp <= 0 || !o.way.length) continue;
+      const q = o.body.root.position;
+      const [x, y, z] = [q.x - shoulder.x, q.y + 1.05 - shoulder.y, q.z - shoulder.z];
+      const far = Math.hypot(x, z);
+      if (far < 1.5 || far > 30) continue;
+      const turn = Math.atan2(x, z) - c.yaw;
+      const side = Math.atan2(Math.sin(turn), Math.cos(turn));
+      const rise = Math.atan2(y, far) - c.pitch;
+      const off = Math.hypot(side, Math.max(0, Math.abs(rise) - 0.8 / far));
+      if (off > (0.7 / far + 0.05) * c.slow || off >= near) continue;
+      const v = [q.x - eye[0]!, q.y + 1.2 - eye[1]!, q.z - eye[2]!];
+      const d = Math.hypot(...v);
+      if (
+        map.ray(
+          eye,
+          v.map((k) => k / d),
+          d,
+        ) <
+        d - 0.05
+      )
+        continue;
+      near = off;
+      pull = [side, Math.sign(rise) * Math.max(0, Math.abs(rise) - 0.8 / far)];
+    }
+    if (near === Infinity) return;
+    c.slow *= 0.55;
+    if (!c.fire) return;
+    const k = Math.min(1, dt * 4);
+    c.yaw += pull[0]! * k;
+    c.pitch += pull[1]! * k;
+  };
   const shoot = (now: number) => {
     if (ammo < 1) return load();
     const s = sight();
@@ -685,6 +844,7 @@ async function boot() {
     cut = Math.max(cut, now + SWAP);
     const ways = scatter(g, ammo);
     ammo--;
+    kick = Math.min(0.09, kick + KICK[gun]!);
     paintAmmo();
     tell();
     line!.fire(s.yaw, s.pitch, Math.round(line!.now() - LAG));
@@ -716,15 +876,15 @@ async function boot() {
   const toss = (now: number) => {
     if (!canToss(now)) return;
     threw = now;
-    const s = sight();
     sound.toss();
     tell();
-    line!.toss(s.yaw, s.pitch);
+    line!.toss(c.yaw, c.pitch);
   };
 
   const step = (dt: number, now: number) => {
     fx.tick(dt, map);
     shake = Math.max(0, shake - dt * 2.5);
+    kick *= Math.exp(-dt * 14);
     packs.tick(line && joined ? line.now() : now);
     if (say.textContent && !back && now > sayEnd) put(say, '');
     const mine = crowd.all.get(id);
@@ -748,11 +908,17 @@ async function boot() {
       host.classList.toggle('zoomed', near > 0.6);
       camera.zoom = 1 + near * 2.4;
       camera.updateProjectionMatrix();
-      c.slow = 1 / camera.zoom;
     }
     if (!back) walk(dt);
     else {
       speed = 0;
+      // đã bị hạ: máy quay quay dần về phía người vừa hạ mình
+      const by = killerId === id ? null : crowd.all.get(killerId)?.body.root.position;
+      if (by) {
+        const turn = Math.atan2(by.x - pos.x, by.z - pos.z) - c.yaw;
+        c.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 4);
+        c.pitch += (-0.1 - c.pitch) * Math.min(1, dt * 4);
+      }
       put(say, `${killer}. Trở lại sau ${Math.max(1, Math.ceil((back - time) / 1000))}`);
     }
     crowd.tick(time - LAG, dt, id);
@@ -763,19 +929,20 @@ async function boot() {
     // vòng che nhìn từ bên trong thì chắn hết màn hình
     mine.shield.visible = false;
     guide.hide();
+    wide = arming && canToss(now) ? Math.min(1, wide + dt * 6) : wide;
+    assist(dt);
     // máy quay bị ép sát tường thì ẩn nhân vật cho khỏi che
     if (film() < 0.9) mine.body.root.visible = false;
     if (arming && canToss(now)) {
       // làm tròn giống máy chủ để chỗ ngắm đúng là chỗ nổ
       const cm = (v: number) => Math.round(v * 100) / 100;
-      const s = sight();
       landing = guide.show(
         [cm(pos.x), cm(pos.y + BODY.eye), cm(pos.z)],
-        [cm(s.yaw), cm(s.pitch)],
+        [cm(c.yaw), cm(c.pitch)],
         map,
       );
     }
-    el('cross').hidden = !!back;
+    el('cross').hidden = !!back || arming;
     // vòng tiến độ quanh tâm ngắm
     const ring = el('reload');
     ring.hidden = !loaded || !!back || blade;
@@ -795,6 +962,17 @@ async function boot() {
     const secs = Math.max(0, Math.ceil((ends - time) / 1000));
     put(el('time'), `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
     el('time').classList.toggle('soon', secs <= 10);
+    if (secs !== tock) {
+      tock = secs;
+      if (!resting && c.active && secs > 0 && secs <= 10) sound.tick(secs <= 3);
+    }
+    const weak = !back && hp <= 30;
+    host.classList.toggle('weak', weak);
+    if (weak && c.active && now > beat) {
+      beat = now + 950;
+      sound.heart();
+    }
+    drift(dt);
   };
 
   // ---------- vòng vẽ ----------

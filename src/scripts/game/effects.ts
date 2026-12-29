@@ -155,6 +155,11 @@ export function buildEffects(scene: THREE.Scene) {
       dot(to, color, 0.8, 0.16);
       for (let i = 0; i < 3; i++) dot(to, color, 0.2, 0.3, 3);
     },
+    /** Lửa đầu nòng, súng mạnh thì to hơn. */
+    flash(at: THREE.Vector3, gun: number) {
+      dot(at, 0xffe2b0, [0.9, 0.7, 1.9, 1.7][gun]!, 0.06);
+      for (let i = 0; i < (gun > 1 ? 7 : 2); i++) dot(at, 0xffb060, 0.16, 0.22, 3.5);
+    },
     burst(at: THREE.Vector3, color: number) {
       dot(at, color, 3.2, 0.3);
       for (let i = 0; i < 16; i++) dot(at, i % 3 ? color : 0xffffff, 0.4, 0.7, 4.5);
@@ -226,8 +231,17 @@ export function buildEffects(scene: THREE.Scene) {
 }
 
 const SLOT = 'nha-am';
+/** Theo thứ tự GUNS: độ đanh, độ dài và độ to của tiếng nổ, tiếng laser trượt từ đâu xuống đâu, cú dội trầm. */
+const SHOTS = [
+  [4200, 0.12, 0.2, 880, 170, 170],
+  [5200, 0.07, 0.13, 1250, 420, 210],
+  [3000, 0.3, 0.38, 420, 80, 120],
+  [6200, 0.38, 0.34, 1700, 90, 140],
+] as const;
 export function buildSound() {
   let ctx: AudioContext | undefined;
+  /** Nén tiếng lại để nhiều tiếng cùng lúc không bị rè. */
+  let bus: DynamicsCompressorNode | undefined;
   let on = true;
   try {
     on = localStorage.getItem(SLOT) !== 'tat';
@@ -245,7 +259,7 @@ export function buildSound() {
     o.frequency.exponentialRampToValueAtTime(b, t + s);
     g.gain.setValueAtTime(loud, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + s);
-    o.connect(g).connect(ctx.destination);
+    o.connect(g).connect(bus!);
     o.start(t);
     o.stop(t + s);
   };
@@ -268,7 +282,7 @@ export function buildSound() {
     f.frequency.exponentialRampToValueAtTime(to, t + s);
     g.gain.setValueAtTime(loud, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + s);
-    n.connect(f).connect(g).connect(ctx.destination);
+    n.connect(f).connect(g).connect(bus!);
     n.start(t);
     n.stop(t + s);
   };
@@ -276,7 +290,11 @@ export function buildSound() {
     /** Trình duyệt chỉ cho phát tiếng sau khi khách bấm vào trang. */
     wake() {
       try {
-        ctx ??= new AudioContext();
+        if (!ctx) {
+          ctx = new AudioContext();
+          bus = ctx.createDynamicsCompressor();
+          bus.connect(ctx.destination);
+        }
         void ctx.resume().catch(() => {});
       } catch {
         // máy không có loa hoặc trình duyệt chặn: chơi không tiếng
@@ -296,10 +314,11 @@ export function buildSound() {
     /** `near` từ 0 đến 1: súng người khác nghe nhỏ dần theo khoảng cách. */
     shot(gun: number, near = 1) {
       if (near <= 0.01) return;
-      if (gun === 1) return tone(1250, 420, 0.06, 0.06 * near, 'sawtooth');
-      if (gun === 3) return tone(1700, 90, 0.34, 0.12 * near, 'sawtooth');
-      if (gun === 2) noise(3200, 260, 0.2, 0.22 * near);
-      tone(gun === 2 ? 420 : 880, gun === 2 ? 80 : 170, 0.12, 0.09 * near, 'sawtooth');
+      // mỗi phát ba lớp: tiếng nổ, tiếng laser và cú dội trầm
+      const [bang, long, loud, high, low, deep] = SHOTS[gun]!;
+      noise(bang, 240, long, loud * near);
+      tone(high, low, long * 0.9, 0.07 * near, 'sawtooth');
+      tone(deep, 38, long * 1.1, loud * 1.1 * near, 'sine');
     },
     slash: (near = 1) => near > 0.01 && noise(6500, 900, 0.13, 0.16 * near),
     toss: () => tone(300, 620, 0.12, 0.07, 'triangle'),
@@ -309,6 +328,22 @@ export function buildSound() {
       tone(130, 32, 0.6, 0.35 * near, 'sine');
     },
     heal: () => [440, 554, 740].forEach((f, i) => tone(f, f, 0.13, 0.1, 'sine', i * 0.07)),
+    /** Trúng đầu: thêm tiếng đanh. */
+    head() {
+      tone(2300, 1900, 0.12, 0.16, 'triangle');
+      tone(3400, 2900, 0.16, 0.07, 'sine', 0.03);
+    },
+    /** Hạ được đối thủ; hạ liền `n` mạng thì tiếng leo cao dần. */
+    kill(n: number) {
+      const up = 1.122 ** (2 * Math.min(5, n - 1));
+      noise(900, 70, 0.3, 0.3);
+      [392, 587, 784].forEach((f, i) => tone(f * up, f * up, 0.16, 0.13, 'triangle', i * 0.06));
+    },
+    tick: (last: boolean) => tone(last ? 1320 : 880, last ? 1320 : 880, 0.09, 0.09, 'square'),
+    heart() {
+      tone(72, 40, 0.14, 0.4, 'sine');
+      tone(62, 36, 0.16, 0.3, 'sine', 0.2);
+    },
     hit: () => {
       tone(1300, 900, 0.07, 0.12, 'triangle');
       noise(1100, 140, 0.13, 0.26);

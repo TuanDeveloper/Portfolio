@@ -132,7 +132,14 @@ export function buildBombs(scene: THREE.Scene, map: () => San) {
   const [calm, hot] = [light(0xff7a3d), light(0xffffff, 2)];
   const all = new Map<
     number,
-    { m: THREE.Group; ring: THREE.Mesh; b: ReturnType<typeof toss>; at: number; n: number }
+    {
+      m: THREE.Group;
+      ring: THREE.Mesh;
+      b: ReturnType<typeof toss>;
+      at: number;
+      n: number;
+      end: number;
+    }
   >();
   const remove = (n: number) => {
     const o = all.get(n);
@@ -146,20 +153,20 @@ export function buildBombs(scene: THREE.Scene, map: () => San) {
       m.add(new THREE.Mesh(ball, dark), ring);
       m.visible = false;
       scene.add(m);
-      all.set(n, { m, ring, b: toss(p, aim(...d)), at, n: 0 });
+      all.set(n, { m, ring, b: toss(p, aim(...d)), at, n: 0, end: map().lob(p, aim(...d)).n });
     },
     remove,
     clear: () => [...all.keys()].forEach(remove),
     tick(now: number) {
       for (const o of all.values()) {
-        const age = Math.min(BOMB.fuse, now - o.at) / 1000;
+        const age = Math.min(o.end * FLY, (now - o.at) / 1000);
         for (; o.n < Math.round(age / FLY); o.n++) map().fly(o.b);
         o.m.visible = true;
         o.m.position.set(o.b.p[0]!, o.b.p[1]!, o.b.p[2]!);
         const roll = Math.hypot(o.b.v[0]!, o.b.v[2]!);
         o.m.rotation.x += roll * 0.03;
         // nháy nhanh dần tới lúc nổ
-        o.ring.material = Math.sin(age * age * 16) > 0.3 ? hot : calm;
+        o.ring.material = Math.sin(60 / (o.end * FLY - age + 0.35)) > 0.3 ? hot : calm;
       }
     },
   };
@@ -169,9 +176,16 @@ export function buildBombs(scene: THREE.Scene, map: () => San) {
 export function buildGuide(scene: THREE.Scene) {
   /** Cách mấy bước bay thì đặt một chấm. */
   const GAP = 4;
-  const steps = Math.round(BOMB.fuse / 1000 / FLY);
+  const steps = Math.round(BOMB.most / 1000 / FLY);
   const flat = (color: number, opacity: number) =>
-    new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false });
+    // hiện xuyên tường: ném bổng sang bên kia vẫn thấy chỗ rơi
+    new THREE.MeshBasicMaterial({
+      color,
+      opacity,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+    });
   const dots = new THREE.InstancedMesh(
     new THREE.SphereGeometry(0.055, 10, 8),
     flat(0xffd08a, 0.95),
@@ -197,7 +211,9 @@ export function buildGuide(scene: THREE.Scene) {
     /** Vẽ đường bay nếu ném ngay lúc này; trả về chỗ bom sẽ nổ. */
     show(eye: number[], d: [number, number], map: San) {
       const b = toss(eye, aim(...d));
-      for (let i = 1; i <= steps; i++) {
+      const { n } = map.lob(eye, aim(...d));
+      dots.count = Math.floor(n / GAP);
+      for (let i = 1; i <= n; i++) {
         map.fly(b);
         if (i % GAP) continue;
         // mấy chấm đầu nằm sát mặt nhân vật thì thu nhỏ cho khỏi vướng
@@ -207,8 +223,8 @@ export function buildGuide(scene: THREE.Scene) {
       }
       dots.instanceMatrix.needsUpdate = true;
       heart.position.set(b.p[0]!, b.p[1]!, b.p[2]!);
-      ring.position.set(b.p[0]!, 0.05, b.p[2]!);
-      disc.position.set(b.p[0]!, 0.04, b.p[2]!);
+      ring.position.set(b.p[0]!, b.p[1]! - BOMB.r + 0.05, b.p[2]!);
+      disc.position.set(b.p[0]!, b.p[1]! - BOMB.r + 0.04, b.p[2]!);
       group.visible = true;
       return b.p;
     },

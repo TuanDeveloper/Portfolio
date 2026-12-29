@@ -12,6 +12,7 @@ import {
   BOMB,
   FLY,
   GUNS,
+  HEAD,
   HEAL,
   KNIFE,
   LOW,
@@ -20,7 +21,6 @@ import {
   rayBody,
   scatter,
   SWAP,
-  toss,
 } from './san.js';
 
 export const RULES = {
@@ -30,6 +30,8 @@ export const RULES = {
   dead: 3000,
   safe: 1500,
   hp: 100,
+  /** Người chơi hạ được đối thủ thì hồi chừng này máu. */
+  prize: 25,
   seats: 8,
   /** Robot vào thêm cho đủ số đấu thủ này. */
   crowd: 4,
@@ -51,7 +53,7 @@ const BOT = {
   react: 650,
   gap: 750,
   miss: 0.075,
-  gun: { ...GUNS[0], hurt: 8 },
+  gun: { ...GUNS[0], hurt: 8, head: 8 },
 };
 
 const num = (v, max) => Number.isFinite(v) && Math.abs(v) <= max;
@@ -319,10 +321,9 @@ export class Tran {
     [p.yaw, p.pitch] = d;
     const eye = [cm(p.x), cm(p.y + BODY.eye), cm(p.z)];
     const way = [cm(d[0]), cm(d[1])];
-    const b = toss(eye, aim(...way));
-    for (let i = 0; i < Math.round(BOMB.fuse / 1000 / FLY); i++) this.map.fly(b);
+    const b = this.map.lob(eye, aim(...way));
     const n = this.next++;
-    this.bombs.push({ n, by: id, p: b.p.map(cm), at: now + BOMB.fuse });
+    this.bombs.push({ n, by: id, p: b.p.map(cm), at: now + b.n * FLY * 1000 });
     this.out({ t: 'bom', n, id, p: eye, d: way, at: now, left: p.bombs });
   }
   /** Bom nổ: ai trong tầm mà không có gì chắn thì mất máu, càng gần càng nặng, kể cả người ném. */
@@ -367,32 +368,39 @@ export class Tran {
     p.safe = 0;
     const o = [p.x, p.y + BODY.eye, p.z];
     const hurt = new Map();
+    const heads = new Set();
     const rays = ways.map(([yaw, pitch]) => {
       const d = aim(yaw, pitch);
       let far = this.map.ray(o, d, gun.far);
       let hit = null;
+      let head = false;
       for (const q of this.people.values()) {
         if (q === p || q.hp <= 0 || (p.bot && q.bot)) continue;
-        const t = rayBody(o, d, this.was(q, when), far);
-        if (t !== null) [far, hit] = [t, q];
+        const w = this.was(q, when);
+        const t = rayBody(o, d, w, far);
+        if (t !== null) [far, hit, head] = [t, q, o[1] + d[1] * t - w[1] >= HEAD];
       }
-      if (hit) hurt.set(hit, (hurt.get(hit) ?? 0) + gun.hurt);
+      if (hit) hurt.set(hit, (hurt.get(hit) ?? 0) + (head ? gun.head : gun.hurt));
+      if (head && gun.head > gun.hurt) heads.add(hit);
       return { d: [cm(yaw), cm(pitch)], far: cm(far), hit: hit?.id ?? 0 };
     });
     const [first, ...more] = rays;
     this.out({ t: 'ban', id: p.id, ...first, ammo: p.ammo, ...(more.length && { more }) });
-    for (const [q, n] of hurt) this.wound(q, p.id, n, now, 'sung');
+    for (const [q, n] of hurt) this.wound(q, p.id, n, now, 'sung', heads.has(q));
   }
   /** Trừ máu; hết máu thì tính điểm cho người đánh, tự hạ mình thì không. */
-  wound(q, by, hurt, now, how) {
+  wound(q, by, hurt, now, how, head = false) {
     if (now < q.safe) return;
     q.hp = Math.max(0, q.hp - hurt);
-    this.out({ t: 'trung', id: q.id, by, hp: q.hp, how });
+    this.out({ t: 'trung', id: q.id, by, hp: q.hp, how, ...(head && { head: 1 }) });
     if (q.hp) return;
     q.deaths++;
     q.back = now + RULES.dead;
     const p = this.people.get(by);
-    if (p && p !== q) p.kills++;
+    if (p && p !== q) {
+      p.kills++;
+      if (!p.bot && p.hp > 0) p.hp = Math.min(RULES.hp, p.hp + RULES.prize);
+    }
     this.out({ t: 'ha', id: q.id, by, back: q.back, how });
     this.out({ t: 'diem', score: this.score() });
   }

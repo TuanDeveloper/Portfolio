@@ -36,6 +36,8 @@ export interface One extends Face {
   shield: THREE.Mesh;
   /** Giật lùi vì trúng đòn, 1 giảm về 0. */
   jolt: number;
+  /** Súng vừa giật, 1 giảm về 0. */
+  kick: number;
   /** Đang cầm dao trong tay (chỉ mình thấy của mình), và thời gian còn lại của nhát chém. */
   blade: boolean;
   cut: number;
@@ -47,6 +49,8 @@ export interface One extends Face {
   span: number;
 }
 
+/** Nòng súng hất lên bao nhiêu mỗi phát (radian), theo thứ tự GUNS. */
+const KICK = [0.16, 0.08, 0.42, 0.5];
 /** Lúc băng cũ rời súng và lúc băng mới bắt đầu vào, theo tiến độ nạp. */
 const OUT = 0.2;
 const IN = 0.5;
@@ -102,7 +106,8 @@ export function buildCrowd(
     equip(o);
     refill(o, dt);
     if (o.shown < 0) o.body.aim(p[4], 1 - o.cut / CUT);
-    else o.body.aim(p[4], undefined, Math.max(0, o.load));
+    else o.body.aim(p[4] + o.kick * KICK[o.gun]!, undefined, Math.max(0, o.load));
+    o.kick = Math.max(0, o.kick - dt * 9);
     o.fall = o.hp > 0 ? 0 : Math.min(1, o.fall + dt * 3);
     o.jolt = Math.max(0, o.jolt - dt * 6);
     root.rotation.x = -o.fall * 1.45 - o.jolt * 0.22;
@@ -137,6 +142,7 @@ export function buildCrowd(
         way: [],
         fall: 0,
         jolt: 0,
+        kick: 0,
         blade: false,
         cut: 0,
         shown: -2,

@@ -5,6 +5,8 @@
 
 /** Người chơi: bán kính khi đi lại, chiều cao và bán kính trúng đạn, độ cao của mắt. */
 export const BODY = { r: 0.42, tall: 1.9, hit: 0.42, eye: 1.45 };
+/** Trúng từ độ cao này trở lên (tính từ chân) là trúng đầu. */
+export const HEAD = 1.28;
 /** Tốc độ chạy (m/giây), lực nhảy và trọng lực: nhảy cao khoảng 1,5 m, đủ qua vật cản thấp 1,1 m. */
 export const MOVE = { speed: 6, jump: 7, fall: 16 };
 /** Vật cản thấp hơn mức này thì nhảy lên đứng được; cao hơn thì chặn hẳn, dù đang ở độ cao nào. */
@@ -13,37 +15,72 @@ export const LOW = 1.4;
 export const FAR = 60;
 /**
  * Các loại súng, người chơi chọn theo thứ tự này. `gap` nhịp bắn và `load` thời gian nạp (ms), `clip` số viên,
- * `hurt` máu mất mỗi tia, `rays` số tia mỗi phát, `spread` độ tản (radian), `far` tầm xa (m).
+ * `hurt` máu mất mỗi tia, `head` máu mất nếu tia đó trúng đầu, `rays` số tia mỗi phát, `spread` độ tản (radian), `far` tầm xa (m).
  */
 export const GUNS = [
-  { name: 'Súng trường', gap: 220, load: 1400, clip: 12, hurt: 20, rays: 1, spread: 0, far: FAR },
-  { name: 'Tiểu liên', gap: 100, load: 1500, clip: 28, hurt: 10, rays: 1, spread: 0.035, far: FAR },
+  {
+    name: 'Súng trường',
+    gap: 220,
+    load: 1400,
+    clip: 12,
+    hurt: 20,
+    head: 30,
+    rays: 1,
+    spread: 0,
+    far: FAR,
+  },
+  {
+    name: 'Tiểu liên',
+    gap: 100,
+    load: 1500,
+    clip: 28,
+    hurt: 10,
+    head: 15,
+    rays: 1,
+    spread: 0.035,
+    far: FAR,
+  },
   {
     name: 'Súng hoa cải',
     gap: 800,
     load: 1700,
     clip: 5,
     hurt: 14,
+    head: 14,
     rays: 6,
     spread: 0.075,
     far: 14,
   },
-  { name: 'Súng ngắm', gap: 1200, load: 1900, clip: 4, hurt: 75, rays: 1, spread: 0, far: FAR },
+  {
+    name: 'Súng ngắm',
+    gap: 1200,
+    load: 1900,
+    clip: 4,
+    hurt: 75,
+    head: 100,
+    rays: 1,
+    spread: 0,
+    far: FAR,
+  },
 ];
 /** Dao: nhịp chém (ms), máu mất, tầm với (m), nửa góc chém (radian). */
 export const KNIFE = { gap: 600, hurt: 55, far: 2, wide: 0.9 };
 /** Đổi giữa súng và dao thì phải chờ chừng này mới ra đòn tiếp (ms). */
 export const SWAP = 250;
-/** Bom: số quả mỗi mạng, nhịp ném và lúc nổ (ms), máu mất nhiều nhất, bán kính nổ và cỡ quả bom (m), lực ném. */
+/**
+ * Bom: số quả mỗi mạng, nhịp ném (ms), chạm đất rồi bao lâu thì nổ và bay tối đa bao lâu (ms), máu mất nhiều nhất,
+ * bán kính nổ và cỡ quả bom (m), lực ném. Đếm từ lúc chạm đất nên ném bổng qua tường không nổ giữa trời.
+ */
 export const BOMB = {
   count: 2,
   gap: 700,
-  fuse: 1600,
+  fuse: 600,
+  most: 3200,
   hurt: 90,
   wide: 4,
   r: 0.13,
-  push: 12,
-  lift: 3,
+  push: 15,
+  lift: 4.5,
 };
 /** Hộp hồi máu: máu được thêm, tầm nhặt (m) và thời gian có lại (ms); chỗ đặt nằm trong từng bản đồ. */
 export const HEAL = { hp: 40, near: 0.95, back: 15e3 };
@@ -100,6 +137,8 @@ export const scatter = (gun, ammo) =>
 export const toss = (eye, d) => ({
   p: [...eye],
   v: [d[0] * BOMB.push, d[1] * BOMB.push + BOMB.lift, d[2] * BOMB.push],
+  /** Đã chạm mặt nằm ngang nào chưa. */
+  down: false,
 });
 /** Một bước bay của bom; bước luôn dài bằng nhau nên máy chủ và mọi trình duyệt ra cùng một đường. */
 export const FLY = 1 / 60;
@@ -216,10 +255,22 @@ class San {
       b.p[i] = was;
       b.v[i] *= -0.4;
       if (i === 1) {
+        b.down = true;
         b.v[0] *= 0.8;
         b.v[2] *= 0.8;
       }
     }
+  }
+  /** Bay trọn một quả từ mắt theo hướng d: chỗ nổ và số bước bay. */
+  lob(eye, d) {
+    const b = toss(eye, d);
+    const [rest, most] = [BOMB.fuse, BOMB.most].map((ms) => Math.round(ms / 1000 / FLY));
+    let n = 0;
+    for (let land = most; n < Math.min(most, land + rest); n++) {
+      this.fly(b);
+      if (b.down) land = Math.min(land, n + 1);
+    }
+    return { p: b.p, n };
   }
 }
 

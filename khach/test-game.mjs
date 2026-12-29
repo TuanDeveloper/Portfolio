@@ -46,7 +46,12 @@ function make(people = 2, bots = false, map = 0) {
     }
   };
   w.put = (p, x, z) => Object.assign(p, { x, y: 0, z, trail: [], safe: 0 });
-  w.shoot = (p, q) => g.fire(p.id, [Math.atan2(q.x - p.x, q.z - p.z), -0.1], w.now, w.now);
+  /** Bắn vào giữa thân. */
+  w.shoot = (p, q) => {
+    const [x, y, z] = [q.x - p.x, q.y + 1 - p.y - BODY.eye, q.z - p.z];
+    const flat = Math.hypot(x, z) - BODY.hit;
+    g.fire(p.id, [Math.atan2(x, z), Math.atan2(y, flat)], w.now, w.now);
+  };
   w.of = (t) => log.filter((m) => m.t === t);
   return w;
 }
@@ -591,7 +596,7 @@ test('bom: bay không xuyên vật cản hay sân, từ mọi chỗ và mọi h�
       for (let yaw = -3; yaw < 3.2; yaw += 0.4)
         for (const pitch of [-1.2, -0.3, 0.2, 1.2]) {
           const b = toss([x, BODY.eye, z], aim(yaw, pitch));
-          for (let i = 0; i < BOMB.fuse / 1000 / FLY; i++) {
+          for (let i = 0; i < BOMB.most / 1000 / FLY; i++) {
             m.fly(b);
             const [px, py, pz] = b.p;
             assert.ok(py >= BOMB.r && Math.abs(px) < m.size.x && Math.abs(pz) < m.size.z);
@@ -612,7 +617,8 @@ test('bom: nổ đúng giờ, gần nặng xa nhẹ, tường chặn, dính cả
   assert.equal(w.of('bom')[0].left, 1);
   // đặt chỗ nổ cố định để tính được máu
   w.g.bombs[0].p = [-11, BOMB.r, 0];
-  w.wait(BOMB.fuse - 50);
+  w.g.bombs[0].at = w.now + 500;
+  w.wait(450);
   assert.equal(w.of('no').length, 0);
   w.wait(50);
   assert.equal(w.of('no').length, 1);
@@ -622,6 +628,67 @@ test('bom: nổ đúng giờ, gần nặng xa nhẹ, tường chặn, dính cả
   assert.ok(a.hp < 100, 'người ném cũng dính');
   w.wait(3000);
   assert.equal(w.of('no').length, 1, 'chỉ nổ một lần');
+});
+test('bom: ném bổng thì cao và vượt tường, luôn nổ sau khi chạm đất', () => {
+  for (const m of MAPS)
+    for (const [x, z] of m.spawns)
+      for (let yaw = -3; yaw < 3.2; yaw += 0.5)
+        for (const pitch of [-1.2, 0, 0.5, 0.9, 1.2]) {
+          const { p, n } = m.lob([x, BODY.eye, z], aim(yaw, pitch));
+          const b = toss([x, BODY.eye, z], aim(yaw, pitch));
+          let top = 0;
+          let land = 0;
+          for (let i = 1; i <= n; i++) {
+            m.fly(b);
+            top = Math.max(top, b.p[1]);
+            if (b.down) land ||= i;
+          }
+          assert.deepEqual(b.p, p);
+          assert.ok(n * FLY * 1000 <= BOMB.most + 1);
+          assert.ok(
+            land && Math.abs((n - land) * FLY * 1000 - BOMB.fuse) < 20,
+            'nổ sau khi chạm đất',
+          );
+          if (pitch >= 0.5) assert.ok(top > 5, 'cao ' + top);
+        }
+  // từ sau khối cao 3 m giữa Sân đêm ném sang bên kia
+  const { p } = MAPS[0].lob([0, BODY.eye, -5], aim(0, 0.9));
+  assert.ok(p[2] > 2, 'rơi bên kia: ' + p);
+});
+test('trúng đầu: đau hơn và có báo, robot không được cộng', () => {
+  for (const [i, gun] of GUNS.entries()) {
+    if (gun.rays > 1) continue;
+    for (const [high, lost] of [
+      [1.6, gun.head],
+      [1, gun.hurt],
+    ]) {
+      const w = make();
+      const [a, b] = w.ps;
+      w.put(a, -16, -8);
+      w.put(b, -16, -4);
+      Object.assign(a, { gun: i, ammo: gun.clip });
+      const far = 4 - BODY.hit;
+      w.g.fire(a.id, [0, Math.atan2(high - BODY.eye, far)], w.now, w.now);
+      const hit = w.of('trung')[0];
+      assert.equal(100 - b.hp, lost, `${gun.name} ở ${high}`);
+      assert.equal(hit.head, lost === gun.head ? 1 : undefined);
+    }
+  }
+});
+test('hạ đối thủ thì hồi máu, không quá 100, đã chết thì không', () => {
+  for (const [had, want] of [
+    [40, 40 + RULES.prize],
+    [90, 100],
+    [0, 0],
+  ]) {
+    const w = make();
+    const [a, b] = w.ps;
+    a.hp = had;
+    b.hp = 5;
+    b.safe = 0;
+    w.g.wound(b, a.id, 20, w.now, 'bom');
+    assert.deepEqual([a.hp, a.kills], [want, 1]);
+  }
 });
 test('bom: chỉ hai quả mỗi mạng, ném có nhịp, tự hạ mình không được điểm', () => {
   const w = make();

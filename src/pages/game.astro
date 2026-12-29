@@ -12,7 +12,7 @@ const about = [
   'Đều mọi tầm',
   'Bắn nhanh, đạn tản',
   'Rất mạnh khi áp sát',
-  'Hai phát là hạ, phóng to được',
+  'Trúng đầu là hạ, phóng to được',
 ];
 const keys = [
   ['W A S D', 'Di chuyển'],
@@ -26,6 +26,8 @@ const keys = [
   ['Tab', 'Xem điểm'],
   ['Esc', 'Tạm dừng'],
   ['Hộp xanh', 'Đứng lên để hồi 40 máu'],
+  ['Trúng đầu', 'Đau hơn, trừ súng hoa cải'],
+  ['Hạ đối thủ', 'Hồi 25 máu'],
 ];
 const thumbs = [
   ['Nửa trái', 'Kéo để di chuyển'],
@@ -34,6 +36,8 @@ const thumbs = [
   ['Nút Bắn', 'Giữ và rê để vừa bắn vừa ngắm'],
   ['Nút Bom', 'Giữ và rê để ngắm, thả để ném'],
   ['Hộp xanh', 'Đứng lên để hồi 40 máu'],
+  ['Trúng đầu', 'Đau hơn, trừ súng hoa cải'],
+  ['Hạ đối thủ', 'Hồi 25 máu'],
 ];
 ---
 
@@ -62,6 +66,7 @@ const thumbs = [
         <i></i>
       </div>
 
+      <div id="digits" class="hud" aria-hidden="true"></div>
       <div id="scope" aria-hidden="true"></div>
       <div id="cross" class="hud" aria-hidden="true">
         <i></i>
@@ -133,6 +138,7 @@ const thumbs = [
           </thead>
           <tbody id="rows"></tbody>
         </table>
+        <p id="best"></p>
       </section>
 
       <section id="menu" aria-labelledby="menu-title">

@@ -43,6 +43,7 @@
 
 /* tâm ngắm */
 #cross {
+  --ink: #fff;
   top: 50%;
   left: 50%;
   width: 1.9rem;
@@ -50,10 +51,10 @@
   translate: -50% -50%;
   pointer-events: none;
   background:
-    linear-gradient(#fff, #fff) 50% 0 / 2px 0.55rem,
-    linear-gradient(#fff, #fff) 50% 100% / 2px 0.55rem,
-    linear-gradient(#fff, #fff) 0 50% / 0.55rem 2px,
-    linear-gradient(#fff, #fff) 100% 50% / 0.55rem 2px;
+    linear-gradient(var(--ink), var(--ink)) 50% 0 / 2px 0.55rem,
+    linear-gradient(var(--ink), var(--ink)) 50% 100% / 2px 0.55rem,
+    linear-gradient(var(--ink), var(--ink)) 0 50% / 0.55rem 2px,
+    linear-gradient(var(--ink), var(--ink)) 100% 50% / 0.55rem 2px;
   background-repeat: no-repeat;
   filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
 }
@@ -74,6 +75,36 @@
   rotate: 45deg;
   scale: 1.15;
   filter: drop-shadow(0 0 0 #ff5a2e) drop-shadow(0 0 2px #ff5a2e);
+}
+
+/* vừa hạ được một người: tâm ngắm bung to, đỏ hẳn */
+#cross.kill {
+  rotate: 45deg;
+  --ink: #ff4636;
+  scale: 1.7;
+  filter: drop-shadow(0 0 0 #ff2a2a) drop-shadow(0 0 5px #ff2a2a);
+}
+
+/* số máu vừa lấy của đối thủ */
+#digits {
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#digits b {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  text-shadow:
+    0 0 2px #000,
+    0 1px 5px #000;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+#digits .head {
+  color: #ffd257;
+  font-size: 1.75rem;
 }
 
 /* vòng tiến độ nạp đạn, chạy theo chiều kim đồng hồ */
@@ -116,6 +147,13 @@
 #hurt.on {
   opacity: 1;
   transition: none;
+}
+/* sắp hết máu: viền đỏ giữ nguyên */
+.weak #hurt:not(.on) {
+  opacity: 0.32;
+}
+.weak #hurt:not(.on) i {
+  visibility: hidden;
 }
 #hurt i {
   position: absolute;
@@ -395,6 +433,11 @@
 }
 #board tbody tr {
   border-top: 1px solid rgb(150 170 255 / 0.14);
+}
+#best:not(:empty) {
+  margin-top: 0.7rem;
+  color: #ffd257;
+  font-weight: 700;
 }
 #board .mine {
   background: rgb(79 224 255 / 0.14);

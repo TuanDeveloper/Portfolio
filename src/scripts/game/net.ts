@@ -52,7 +52,7 @@ export type News =
   | { t: 'bom'; n: number; id: number; p: V3; d: [number, number]; at: number; left: number }
   | { t: 'no'; n: number; p: V3 }
   | { t: 'mau'; i: number; id: number; hp: number; back: number }
-  | { t: 'trung'; id: number; by: number; hp: number; how: How }
+  | { t: 'trung'; id: number; by: number; hp: number; how: How; head?: 1 }
   | { t: 'ha'; id: number; by: number; back: number; how: How }
   | { t: 'diem'; score: Score[] }
   | {
