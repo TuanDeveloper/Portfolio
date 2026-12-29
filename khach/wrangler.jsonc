@@ -10,10 +10,9 @@
   "routes": [
     { "pattern": "tuanmentor.com/api/khach", "zone_name": "tuanmentor.com" },
     { "pattern": "www.tuanmentor.com/api/khach", "zone_name": "tuanmentor.com" },
-    { "pattern": "tuanmentor.com/api/game", "zone_name": "tuanmentor.com" },
-    { "pattern": "www.tuanmentor.com/api/game", "zone_name": "tuanmentor.com" },
-    { "pattern": "tuanmentor.com/api/game/*", "zone_name": "tuanmentor.com" },
-    { "pattern": "www.tuanmentor.com/api/game/*", "zone_name": "tuanmentor.com" },
+    // có dấu * vì route không có nó thì không khớp địa chỉ kèm ?phong=
+    { "pattern": "tuanmentor.com/api/game*", "zone_name": "tuanmentor.com" },
+    { "pattern": "www.tuanmentor.com/api/game*", "zone_name": "tuanmentor.com" },
   ],
   "durable_objects": {
     "bindings": [
