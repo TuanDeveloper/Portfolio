@@ -16,8 +16,15 @@ const BOTS: Record<string, number> = {
   'Robot Cam': 0xff7a3d,
   'Robot Xanh': 0x2f9bff,
   'Robot Tím': 0x9a5bff,
+  'Robot Vàng': 0xf0b429,
+  'Robot Hồng': 0xff5fa2,
+  'Robot Lục': 0x2fbf71,
+  'Robot Bạc': 0x9fb0d8,
+  'Trùm Robot': 0xe0263c,
 };
-const robot = (name: string): Look => {
+/** Màu áo của hai đội, theo thứ tự TEAMS. */
+export const SIDES = [0x2f7bff, 0xff6a2d];
+export const robot = (name: string): Look => {
   const c = BOTS[name] ?? 0xff7a3d;
   return { style: 3, top: c, hair: 0x1a2350, skin: 0xc4cde8, pants: 0x34427c, bag: c };
 };
@@ -44,8 +51,10 @@ export interface One extends Face {
   /** Đang cầm dao trong tay (chỉ mình thấy của mình), và thời gian còn lại của nhát chém. */
   blade: boolean;
   cut: number;
-  /** Món đang vẽ trong tay: số thứ tự súng, hoặc -1 là dao; và băng đạn của nó. */
-  shown: number;
+  /** Món trong tay: số thứ tự súng, hoặc -1 là dao. */
+  kind: number;
+  /** Món đang vẽ (gồm cả màu), và băng đạn của nó. */
+  shown: string;
   mag?: THREE.Object3D;
   /** Đang nạp đạn tới đâu, 0 đến 1 (-1 là không nạp), và nạp hết bao lâu (giây). */
   load: number;
@@ -78,10 +87,12 @@ export function buildCrowd(
   };
   /** Đổi món trong tay cho khớp với súng đang mang hoặc dao. */
   const equip = (o: One) => {
-    const want = o.blade || o.cut > 0 ? -1 : o.gun;
+    const kind = o.blade || o.cut > 0 ? -1 : o.gun;
+    const want = `${kind},${o.skin}`;
     if (want === o.shown) return;
     o.shown = want;
-    const was = o.body.hold(model(want));
+    o.kind = kind;
+    const was = o.body.hold(model(kind, o.skin));
     if (was) scrap(was);
     o.mag = o.body.item!.getObjectByName('mag');
     if (o.mag) o.mag.userData.y = o.mag.position.y;
@@ -109,7 +120,7 @@ export function buildCrowd(
     o.cut = Math.max(0, o.cut - dt);
     equip(o);
     refill(o, dt);
-    if (o.shown < 0) o.body.aim(p[4], 1 - o.cut / CUT);
+    if (o.kind < 0) o.body.aim(p[4], 1 - o.cut / CUT);
     else o.body.aim(p[4] + o.kick * KICK[o.gun]!, undefined, Math.max(0, o.load));
     o.kick = Math.max(0, o.kick - dt * 9);
     o.fall = o.hp > 0 ? 0 : Math.min(1, o.fall + dt * 3);
@@ -123,12 +134,14 @@ export function buildCrowd(
     all,
     remove,
     clear: () => [...all.keys()].forEach(remove),
-    add(f: Face, mine: boolean) {
+    /** `teams`: áo theo màu đội thay cho màu khách chọn. */
+    add(f: Face, mine: boolean, teams = false) {
       remove(f.id);
       const look = f.bot ? robot(f.name) : toLook(f.look);
+      if (teams) look.top = look.bag = SIDES[f.team]!;
       const body = new Avatar(look, shadow);
       // tên không hiện xuyên tường, nếu không thì nấp cũng bị thấy
-      if (!mine) body.name(f.name, false);
+      if (!mine) body.name(f.name, false, teams ? `#${SIDES[f.team]!.toString(16)}` : undefined);
       const shield = new THREE.Mesh(bubble, beam(CYAN, 0.16));
       shield.scale.set(0.75, 1.15, 0.75);
       shield.position.y = 1;
@@ -147,7 +160,7 @@ export function buildCrowd(
         shield,
         rings,
         marks: 0,
-        color: mine ? 0x4fe0ff : look.top,
+        color: mine && !teams ? 0x4fe0ff : look.top,
         hp: 100,
         safe: false,
         yaw: 0,
@@ -158,7 +171,8 @@ export function buildCrowd(
         kick: 0,
         blade: false,
         cut: 0,
-        shown: -2,
+        kind: -2,
+        shown: '',
         load: -1,
         span: 1,
       };
@@ -192,7 +206,7 @@ export function buildCrowd(
       Object.assign(o, { load: 0, span: ms / 1000 });
     },
     /** Đầu nòng súng. */
-    muzzle: (o: One, to: THREE.Vector3) => o.body.tip(to, TIP[Math.max(0, o.shown)]!),
+    muzzle: (o: One, to: THREE.Vector3) => o.body.tip(to, TIP[Math.max(0, o.kind)]!),
     pose,
     /** Vẽ người khác ở thời điểm `now` (giờ máy chủ, đã lùi một nhịp). */
     tick(now: number, dt: number, me: number) {

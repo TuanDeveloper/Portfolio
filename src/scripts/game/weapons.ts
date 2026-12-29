@@ -1,6 +1,8 @@
 /** Hình bốn khẩu súng (theo thứ tự GUNS trong khach/src/san.js), dao, bom và hộp máu. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { SKINS } from '../../../khach/src/phong.js';
 import { aim, BOMB, FLY, PAD, toss } from '../../../khach/src/san.js';
 import { pool } from '../nha/kit';
 import type { San } from './arena';
@@ -8,6 +10,7 @@ import type { Gift } from './net';
 
 const WHITE = 0xe4e9f7;
 const DARK = 0x1a2350;
+const MID = 0x5a68a6;
 const GREEN = 0x5ff0a8;
 const VIOLET = 0xb06bff;
 /** Màu vạch sáng để phân biệt súng từ xa. */
@@ -22,65 +25,287 @@ const mat = (color: number, roughness = 0.4) =>
 const light = (color: number, k = 1.4) =>
   new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
 
-/** Dựng một món cầm tay: số thứ tự súng, hoặc -1 là dao. Băng đạn là khối tên `mag`, rời ra được khi nạp. */
-export function model(kind: number) {
+type Side = [number, number][];
+/** Khối dẹt cắt theo hình nhìn nghiêng: các điểm [tới trước, lên cao], dày `w`. */
+const slab = (side: Side, w: number) => {
+  const edge = 0.007;
+  return new THREE.ExtrudeGeometry(new THREE.Shape(side.map(([z, y]) => new THREE.Vector2(z, y))), {
+    depth: w - edge * 2,
+    bevelThickness: edge,
+    bevelSize: edge,
+    bevelSegments: 1,
+  })
+    .rotateY(-Math.PI / 2)
+    .translate(w / 2 - edge, 0, 0);
+};
+const box = (w: number, h: number, d: number) =>
+  new RoundedBoxGeometry(w, h, d, 2, Math.min(0.02, h / 3, w / 3));
+/** Ống nằm dọc theo hướng bắn. */
+const pipe = (r: number, d: number) => new THREE.CylinderGeometry(r, r, d, 14).rotateX(Math.PI / 2);
+
+/**
+ * Dựng một món cầm tay: số thứ tự súng, hoặc -1 là dao; `skin` là màu vỏ (số thứ tự trong SKINS).
+ * Các khối cùng màu được gộp làm một để vẽ nhanh. Băng đạn là khối tên `mag`, rời ra được khi nạp.
+ */
+export function model(kind: number, skin = 0) {
   const g = new THREE.Group();
-  const put = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => {
-    const o = new THREE.Mesh(geo, m);
-    o.position.set(x, y, z);
-    g.add(o);
-    return o;
+  const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const put = (m: THREE.Material, geo: THREE.BufferGeometry, x: number, y: number, z: number) => {
+    geo.translate(x, y, z);
+    // có khối dùng chỉ số đỉnh, có khối không: đưa hết về một kiểu mới gộp được
+    const flat = geo.index ? geo.toNonIndexed() : geo;
+    parts.set(m, [...(parts.get(m) ?? []), flat]);
   };
-  const box = (w: number, h: number, d: number) => new RoundedBoxGeometry(w, h, d, 2, 0.025);
-  /** Ống nằm dọc theo hướng bắn. */
-  const pipe = (r: number, d: number, m: THREE.Material, x: number, y: number, z: number) =>
-    (put(new THREE.CylinderGeometry(r, r, d, 12), m, x, y, z).rotation.x = Math.PI / 2);
+  const pack = (to: THREE.Object3D) => {
+    for (const [m, list] of parts) {
+      to.add(new THREE.Mesh(mergeGeometries(list), m));
+      list.forEach((o) => o.dispose());
+    }
+    parts.clear();
+  };
+  const shell = mat(SKINS[skin]?.color ?? WHITE);
   const dark = mat(DARK);
   if (kind < 0) {
-    put(box(0.05, 0.06, 0.18), dark, 0, 0, 0.52);
-    put(box(0.13, 0.04, 0.04), mat(WHITE), 0, 0, 0.62);
-    const blade = put(new THREE.ConeGeometry(0.055, 0.46, 4), light(GLOW[0]!, 1.1), 0, 0, 0.86);
-    blade.rotation.x = Math.PI / 2;
-    blade.scale.x = 0.35;
+    const edge = light(GLOW[0]!, 1.1);
+    put(dark, box(0.045, 0.06, 0.18), 0, 0, 0.5);
+    for (const z of [0.45, 0.5, 0.55]) put(shell, box(0.05, 0.064, 0.016), 0, 0, z);
+    put(shell, box(0.05, 0.15, 0.035), 0, 0, 0.61);
+    put(
+      shell,
+      slab(
+        [
+          [0.63, 0.04],
+          [0.98, 0.05],
+          [1.09, 0],
+          [0.92, -0.045],
+          [0.63, -0.04],
+        ],
+        0.024,
+      ),
+      0,
+      0,
+      0,
+    );
+    put(
+      edge,
+      slab(
+        [
+          [0.63, -0.035],
+          [0.92, -0.04],
+          [1.09, 0.004],
+          [0.92, -0.062],
+          [0.63, -0.055],
+        ],
+        0.03,
+      ),
+      0,
+      0,
+      0,
+    );
+    pack(g);
     return g;
   }
-  const shell = mat(WHITE);
+  const mid = mat(MID);
   const glow = light(GLOW[kind]!);
-  put(box(0.07, 0.18, 0.09), dark, 0, -0.05, 0.42);
-  /** Băng đạn: vỏ tối, đáy sáng cùng màu súng. */
-  const mag = (w: number, h: number, d: number, y: number, z: number) => {
+  /** Tay cầm nghiêng, cò và vòng bảo vệ cò. */
+  const grip = (y: number) => {
+    put(
+      dark,
+      slab(
+        [
+          [0.38, y],
+          [0.475, y],
+          [0.44, y - 0.16],
+          [0.35, y - 0.16],
+        ],
+        0.06,
+      ),
+      0,
+      0,
+      0,
+    );
+    put(dark, box(0.018, 0.016, 0.12), 0, y - 0.065, 0.52);
+    put(dark, box(0.018, 0.07, 0.014), 0, y - 0.035, 0.575);
+    put(glow, box(0.016, 0.045, 0.014), 0, y - 0.025, 0.51);
+  };
+  /** Băng đạn: vỏ tối có gân, đáy sáng cùng màu súng; `lean` là độ ngả tới trước. */
+  const mag = (w: number, h: number, d: number, y: number, z: number, lean = 0) => {
     const m = new THREE.Group();
     m.name = 'mag';
     m.position.set(0, y, z);
-    const foot = new THREE.Mesh(box(w * 1.15, 0.035, d * 1.15), glow);
-    foot.position.y = -h / 2;
-    m.add(new THREE.Mesh(box(w, h, d), dark), foot);
+    pack(g);
+    put(dark, box(w, h, d), 0, 0, 0);
+    for (const k of [-0.18, 0.08]) put(dark, box(w * 1.12, 0.016, d * 0.8), 0, h * k, 0);
+    put(glow, box(w * 1.15, 0.035, d * 1.15), 0, -h / 2, 0);
+    pack(m);
+    m.children.forEach((o) => (o.rotation.x = -lean));
     g.add(m);
   };
   if (kind === 0) {
-    put(box(0.11, 0.15, 0.46), shell, 0, 0.07, 0.52);
-    mag(0.06, 0.18, 0.1, -0.07, 0.6);
-    pipe(0.04, 0.2, dark, 0, 0.08, 0.82);
-    put(box(0.118, 0.03, 0.3), glow, 0, 0.09, 0.52);
+    // súng trường: báng liền, ray trên, ốp tay có khe
+    put(
+      dark,
+      slab(
+        [
+          [0.08, 0.1],
+          [0.3, 0.12],
+          [0.3, 0.02],
+          [0.2, 0],
+          [0.08, -0.075],
+        ],
+        0.06,
+      ),
+      0,
+      0,
+      0,
+    );
+    put(
+      shell,
+      slab(
+        [
+          [0.27, 0],
+          [0.27, 0.13],
+          [0.33, 0.15],
+          [0.69, 0.15],
+          [0.73, 0.12],
+          [0.73, 0.01],
+        ],
+        0.1,
+      ),
+      0,
+      0,
+      0,
+    );
+    put(mid, box(0.085, 0.095, 0.17), 0, 0.075, 0.79);
+    for (const z of [0.75, 0.79, 0.83]) put(dark, box(0.09, 0.05, 0.016), 0, 0.08, z);
+    put(dark, pipe(0.024, 0.1), 0, 0.08, 0.9);
+    put(dark, box(0.045, 0.026, 0.36), 0, 0.165, 0.52);
+    put(dark, box(0.05, 0.05, 0.03), 0, 0.195, 0.39);
+    put(dark, box(0.018, 0.055, 0.02), 0, 0.195, 0.68);
+    put(glow, box(0.107, 0.024, 0.3), 0, 0.085, 0.5);
+    grip(0.005);
+    mag(0.055, 0.2, 0.095, -0.08, 0.63, 0.22);
   } else if (kind === 1) {
-    put(box(0.12, 0.17, 0.32), shell, 0, 0.07, 0.5);
-    mag(0.06, 0.28, 0.08, -0.12, 0.58);
-    pipe(0.03, 0.16, dark, 0, 0.08, 0.73);
-    put(box(0.128, 0.03, 0.2), glow, 0, 0.1, 0.5);
+    // tiểu liên: ngắn, báng khung gập, nòng bọc giảm thanh, tay cầm trước
+    for (const y of [0.12, 0.05]) put(dark, box(0.018, 0.018, 0.2), 0, y, 0.24);
+    put(dark, box(0.05, 0.15, 0.022), 0, 0.075, 0.14);
+    put(
+      shell,
+      slab(
+        [
+          [0.32, 0],
+          [0.32, 0.15],
+          [0.6, 0.15],
+          [0.67, 0.12],
+          [0.67, 0.01],
+        ],
+        0.105,
+      ),
+      0,
+      0,
+      0,
+    );
+    put(mid, pipe(0.042, 0.17), 0, 0.08, 0.735);
+    for (const z of [0.7, 0.75]) put(dark, pipe(0.0435, 0.014), 0, 0.08, z);
+    put(dark, box(0.04, 0.1, 0.045), 0, -0.05, 0.645);
+    put(dark, box(0.03, 0.035, 0.12), 0, 0.165, 0.46);
+    put(glow, box(0.112, 0.024, 0.2), 0, 0.095, 0.48);
+    grip(0.005);
+    mag(0.05, 0.27, 0.07, -0.13, 0.57);
   } else if (kind === 2) {
-    put(box(0.17, 0.17, 0.34), shell, 0, 0.06, 0.48);
-    for (const x of [-0.05, 0.05]) pipe(0.046, 0.3, dark, x, 0.09, 0.77);
-    put(box(0.18, 0.09, 0.14), dark, 0, 0, 0.78);
-    mag(0.13, 0.12, 0.15, -0.06, 0.58);
-    put(box(0.178, 0.03, 0.22), glow, 0, 0.09, 0.48);
+    // hoa cải: hai nòng to, ốp kéo có gân, báng gỗ dày
+    put(
+      mid,
+      slab(
+        [
+          [0.05, 0.075],
+          [0.3, 0.13],
+          [0.3, 0.01],
+          [0.2, 0],
+          [0.05, -0.09],
+        ],
+        0.075,
+      ),
+      0,
+      0,
+      0,
+    );
+    put(dark, box(0.082, 0.17, 0.022), 0, -0.007, 0.05);
+    put(
+      shell,
+      slab(
+        [
+          [0.27, -0.01],
+          [0.27, 0.15],
+          [0.52, 0.17],
+          [0.58, 0.14],
+          [0.58, -0.01],
+        ],
+        0.145,
+      ),
+      0,
+      0,
+      0,
+    );
+    for (const x of [-0.045, 0.045]) put(dark, pipe(0.043, 0.36), x, 0.105, 0.74);
+    put(dark, box(0.02, 0.02, 0.32), 0, 0.15, 0.74);
+    put(mid, box(0.165, 0.085, 0.17), 0, 0.03, 0.75);
+    for (const z of [0.7, 0.75, 0.8]) put(dark, box(0.172, 0.06, 0.018), 0, 0.03, z);
+    put(glow, box(0.152, 0.026, 0.2), 0, 0.085, 0.44);
+    grip(-0.005);
+    mag(0.11, 0.09, 0.12, -0.055, 0.6);
   } else {
-    put(box(0.1, 0.13, 0.56), shell, 0, 0.06, 0.5);
-    mag(0.055, 0.15, 0.13, -0.06, 0.6);
-    pipe(0.027, 0.5, dark, 0, 0.07, 1.02);
-    pipe(0.05, 0.24, dark, 0, 0.19, 0.5);
-    pipe(0.043, 0.01, glow, 0, 0.19, 0.375);
-    put(box(0.108, 0.025, 0.34), glow, 0, 0.07, 0.52);
+    // súng ngắm: nòng dài có đầu giảm giật, ống ngắm to, chân chống
+    put(
+      dark,
+      slab(
+        [
+          [0.02, 0.11],
+          [0.12, 0.13],
+          [0.27, 0.12],
+          [0.27, 0],
+          [0.17, 0.02],
+          [0.1, -0.08],
+          [0.02, -0.08],
+        ],
+        0.065,
+      ),
+      0,
+      0,
+      0,
+    );
+    put(
+      shell,
+      slab(
+        [
+          [0.24, 0],
+          [0.24, 0.12],
+          [0.72, 0.12],
+          [0.78, 0.09],
+          [0.78, 0.01],
+        ],
+        0.09,
+      ),
+      0,
+      0,
+      0,
+    );
+    put(dark, pipe(0.021, 0.42), 0, 0.075, 0.97);
+    put(mid, box(0.055, 0.05, 0.1), 0, 0.075, 1.22);
+    put(mid, pipe(0.036, 0.24), 0, 0.2, 0.5);
+    for (const z of [0.38, 0.62]) put(dark, pipe(0.05, 0.075), 0, 0.2, z);
+    put(glow, pipe(0.043, 0.006), 0, 0.2, 0.34);
+    for (const z of [0.45, 0.55]) put(dark, box(0.03, 0.05, 0.03), 0, 0.145, z);
+    for (const s of [-1, 1]) {
+      const leg = new THREE.CylinderGeometry(0.009, 0.009, 0.22, 8).rotateZ(s * 0.35);
+      put(mid, leg, s * 0.04, -0.04, 0.86);
+    }
+    put(mid, box(0.07, 0.022, 0.022), -0.07, 0.08, 0.42);
+    put(glow, box(0.096, 0.02, 0.32), 0, 0.06, 0.52);
+    grip(0.005);
+    mag(0.05, 0.12, 0.12, -0.05, 0.64);
   }
+  pack(g);
   return g;
 }
 /** Chụp hình nghiêng của từng khẩu súng vào các khung vẽ ở màn chọn (mỗi lượt đủ bốn khẩu theo thứ tự GUNS), nên hình luôn khớp với súng trong trận. */
@@ -100,6 +325,7 @@ export function portraits(list: Iterable<HTMLCanvasElement>) {
     g.traverse((o) => {
       const m = o instanceof THREE.Mesh && (o.material as THREE.MeshStandardMaterial);
       if (m && m.color.getHex() === DARK) m.color.set(0x5367b8);
+      else if (m && m.color.getHex() === MID) m.color.set(0x93a2ea);
     });
     const box = new THREE.Box3().setFromObject(g);
     // súng ngắn thì phóng to, nhưng vẫn thấy khẩu nào dài hơn

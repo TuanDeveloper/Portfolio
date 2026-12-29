@@ -123,7 +123,7 @@ export class Avatar {
     this.hairs.forEach((h, i) => (h.visible = i === (look.style ?? 0)));
   }
   /** Bảng tên trên đầu; để trống thì bỏ. `through`: nhìn thấy cả khi bị vật khác che. */
-  name(text: string, through = true) {
+  name(text: string, through = true, edge = '#4fe0ff') {
     if (this.tag) {
       this.root.remove(this.tag);
       this.tag.material.map!.dispose();
@@ -136,7 +136,7 @@ export class Avatar {
     const w = Math.ceil(pen.measureText(text).width) + 76;
     const map = canvasTexture(w, 124, (g) => {
       g.fillStyle = '#0d1440';
-      g.strokeStyle = '#4fe0ff';
+      g.strokeStyle = edge;
       g.lineWidth = 6;
       g.beginPath();
       g.roundRect(4, 4, w - 8, 116, 56);
@@ -201,6 +201,23 @@ export class Avatar {
     right!.rotation.set(up - Math.PI / 2, wave - tilt * 0.85, 0, 'YXZ');
     if (swing === undefined)
       left!.rotation.set((-1.42 - pitch) * (1 - reach) - 0.25 * reach, 0, -0.72 + 0.6 * reach);
+  }
+  /** Làm mờ cả người lẫn món đang cầm: 1 là rõ như thường, 0 là không thấy. */
+  fade(k: number) {
+    this.body.traverse((o) => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const m = o.material as THREE.Material;
+      if (m.transparent !== k < 1) {
+        m.transparent = k < 1;
+        m.needsUpdate = true;
+      }
+      m.opacity = k;
+    });
+  }
+  /** Giơ hai tay ăn mừng, `t` là giây; gọi sau walk. */
+  cheer(t: number) {
+    this.jump(1);
+    this.arms.forEach((a, i) => (a.rotation.z += (i ? 1 : -1) * Math.sin(t * 7) * 0.18));
   }
   /** Mũi của món đang cầm, cách vai `far` mét, theo toạ độ của cảnh. */
   tip(to: THREE.Vector3, far: number) {

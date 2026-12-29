@@ -14,10 +14,12 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { enterGame } from './game.js';
+import { enterGame, gameApi } from './game.js';
 import { isLook, isSign, tidy, tidyWish } from './ten.js';
 
+export { BangGame } from './bang.js';
 export { PhongGame } from './game.js';
+export { SanhGame } from './sanh.js';
 
 const HOSTS = /^(www\.)?tuanmentor\.com$|^localhost$|^127\.0\.0\.1$/;
 /** Số khách gửi về cho trang, và số khách giữ lại trong sổ. */
@@ -43,9 +45,12 @@ export default {
       // không có Origin: không phải trình duyệt mở từ trang này
     }
     if (!HOSTS.test(from)) return new Response('Không được phép', { status: 403 });
+    const { pathname } = new URL(req.url);
+    if (req.method === 'POST' && pathname.startsWith('/api/game/'))
+      return gameApi(req, env, pathname);
     if (req.headers.get('Upgrade') !== 'websocket')
       return new Response('Cần WebSocket', { status: 426 });
-    if (new URL(req.url).pathname === '/api/game') return enterGame(req, env);
+    if (pathname === '/api/game') return enterGame(req, env);
     return env.SO_KHACH.getByName('nha').fetch(req);
   },
 };

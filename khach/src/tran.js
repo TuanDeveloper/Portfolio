@@ -1,5 +1,5 @@
 /**
- * Luật của một trận bắn súng: ai cũng là đối thủ của nhau. File này không biết gì về mạng: giờ được
+ * Luật của một trận bắn súng, cho cả bốn chế độ trong phong.js. File này không biết gì về mạng: giờ được
  * đưa vào từ ngoài và mọi thông báo đi qua `out(tin, id)` (không có id là gửi cho cả phòng), nên thử được
  * bằng đồng hồ giả.
  *
@@ -24,6 +24,7 @@ import {
   scatter,
   SWAP,
 } from './san.js';
+import { DOI, DUA, LADDER, MAY, QUICK, rung, WAVES } from './phong.js';
 
 export const RULES = {
   /** Một trận, nghỉ giữa hai trận, chờ hồi sinh, không bị bắn sau khi hồi sinh (ms). */
@@ -65,6 +66,11 @@ const BOT = {
   miss: 0.075,
   gun: { ...GUNS[0], hurt: 8, head: 8 },
 };
+const NAMES = ['Cam', 'Xanh', 'Tím', 'Vàng', 'Hồng', 'Lục', 'Bạc'].map((n) => 'Robot ' + n);
+/** Chống robot: chờ trước mỗi đợt, robot ngã nằm lại bao lâu (ms), và máu của trùm ở đợt cuối. */
+const DOT = { wait: 4000, lie: 900, boss: 400 };
+/** Những gì một người làm được trong trận, để tính kinh nghiệm và nhiệm vụ. */
+const blank = () => ({ kills: 0, bots: 0, heads: 0, knife: 0, bomb: 0, gifts: 0, heals: 0 });
 
 const num = (v, max) => Number.isFinite(v) && Math.abs(v) <= max;
 /** Giờ của khung hình người chơi đang nhìn, lùi tối đa BACK. */
@@ -99,10 +105,23 @@ export class Tran {
   /** Vật phẩm mạnh sắp hoặc đang có ở giữa sân: loại (số thứ tự trong POWERS) và lúc xuất hiện. */
   gift = { kind: 0, at: 0 };
 
-  /** `first` là số thứ tự bản đồ của trận đầu tiên, các trận sau lần lượt theo MAPS. */
-  constructor(out, random = Math.random, first = 0) {
+  /** Đấu đội: số mạng của hai đội. Đua lên súng, chống robot: đã có người thắng. */
+  sides = [0, 0];
+  won = false;
+  /** Chống robot: đợt thứ mấy, còn bao nhiêu mạng chung, và lúc đợt kế tiếp ra (0 là đang đánh). */
+  dot = { n: 0, lives: 0, at: 0 };
+
+  /**
+   * `first` là số thứ tự bản đồ của trận đầu tiên, các trận sau lần lượt theo MAPS, trừ khi `cfg` chọn hẳn một cái.
+   * `over(kết quả)` được gọi lúc hết trận.
+   */
+  constructor(out, random = Math.random, first = 0, cfg = QUICK, over = () => {}) {
     this.out = out;
     this.random = random;
+    this.cfg = cfg;
+    this.mode = cfg.mode;
+    this.over = over;
+    if (cfg.map >= 0) first = cfg.map;
     this.no = (first + MAPS.length - 1) % MAPS.length;
     this.clean(0);
   }
@@ -113,7 +132,17 @@ export class Tran {
   get humans() {
     return [...this.people.values()].filter((p) => !p.bot).length;
   }
-  face = ({ id, name, look, bot, gun }) => ({ id, name, look, bot, gun });
+  get play() {
+    return this.cfg.mins * 60e3;
+  }
+  /** Hai người này có đánh được nhau không; robot thì không đánh robot, trừ khi khác đội. */
+  foe(p, q) {
+    if (p === q) return false;
+    if (this.mode === DOI) return p.team !== q.team;
+    if (this.mode === MAY) return p.bot !== q.bot;
+    return !(p.bot && q.bot);
+  }
+  face = ({ id, name, look, bot, gun, team, skin }) => ({ id, name, look, bot, gun, team, skin });
   clock = (now) => ({
     phase: this.phase,
     ends: this.ends,
@@ -121,23 +150,34 @@ export class Tran {
     packs: this.packs,
     gift: this.gift,
     map: this.no,
+    mode: this.mode,
+    soon: this.cfg.map < 0 ? (this.no + 1) % MAPS.length : this.no,
+    sides: this.sides,
+    dot: this.wave(),
   });
+  /** Tình hình chống robot: đợt, mạng chung, số robot còn lại. */
+  wave = () => ({
+    ...this.dot,
+    left: this.mode === MAY ? this.list((p) => p.bot && p.hp > 0).length : 0,
+  });
+  list = (f) => [...this.people.values()].filter(f);
   score = () =>
-    [...this.people.values()]
+    this.list((p) => this.mode !== MAY || !p.bot)
       .map(({ id, kills, deaths }) => ({ id, kills, deaths }))
       .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id);
 
   /** Thêm một người; trả về null nếu hết chỗ. */
   join(name, look, now, gun = 0) {
-    if (this.humans >= RULES.seats) return null;
+    if (this.humans >= this.cfg.seats) return null;
     // phòng đang trống: trận bắt đầu khi người đầu tiên bước vào
     if (!this.humans) {
       this.phase = 'dau';
-      this.ends = now + RULES.play;
+      this.ends = now + this.play;
       this.last = now;
       this.go(now);
     }
-    const p = this.add(name, look, false, now, gunNo(gun));
+    const team = this.sizes()[0] > this.sizes()[1] ? 1 : 0;
+    const p = this.add(name, look, false, now, gunNo(gun), team);
     this.crowd(now);
     return p;
   }
@@ -161,46 +201,145 @@ export class Tran {
     this.packs = this.map.packs.map(() => 0);
     this.gift = { kind: this.gift.kind, at: now + POWER.first };
   }
-  /** Sang bản đồ kế tiếp. */
+  /** Số người (không tính robot) của mỗi đội. */
+  sizes = () => [0, 1].map((t) => this.list((p) => !p.bot && p.team === t).length);
+  /** Vào trận mới: sang bản đồ kế tiếp hoặc giữ cái đã chọn. */
   go(now) {
-    this.no = (this.no + 1) % MAPS.length;
+    this.no = this.cfg.map >= 0 ? this.cfg.map : (this.no + 1) % MAPS.length;
     this.clean(now);
+    this.sides = [0, 0];
+    this.won = false;
+    this.dot = { n: 0, lives: 0, at: now + DOT.wait };
+    if (this.mode === MAY) this.list((p) => p.bot).forEach((p) => this.remove(p));
+  }
+  remove(p) {
+    this.people.delete(p.id);
+    this.out({ t: 'roi', id: p.id });
+  }
+  /** Đổi màu súng, sau khi nơi gọi đã kiểm tra cấp độ. */
+  paint(id, skin) {
+    const p = this.people.get(id);
+    if (!p || p.skin === skin) return;
+    p.skin = skin;
+    this.out({ t: 'son', id, skin });
   }
   /** Chọn súng: có tác dụng từ lần hồi sinh sau. */
   pick(id, gun) {
     const p = this.people.get(id);
     if (p) p.want = gunNo(gun);
   }
-  add(name, look, bot, now, gun = 0) {
-    const p = { id: this.next++, name, look, bot, gun, want: gun, kills: 0, deaths: 0, seen: now };
+  add(name, look, bot, now, gun = 0, team = 0, more = {}) {
+    const p = {
+      id: this.next++,
+      name,
+      look,
+      bot,
+      gun,
+      want: gun,
+      team,
+      skin: 0,
+      kills: 0,
+      deaths: 0,
+      seen: now,
+      did: blank(),
+      full: RULES.hp,
+      ...more,
+    };
     this.people.set(p.id, p);
     this.out({ t: 'vao', ...this.face(p) });
     this.spawn(p, now);
     return p;
   }
+  /** Rời trận; trả về những gì người đó đã làm được mà chưa tính. */
   leave(id, now) {
-    if (!this.people.delete(id)) return;
-    this.out({ t: 'roi', id });
+    const p = this.people.get(id);
+    if (!p) return null;
+    this.remove(p);
     this.crowd(now);
+    return this.phase === 'dau' ? p.did : null;
+  }
+  /** Bao nhiêu robot cho mỗi đội (chế độ không chia đội thì chỉ dùng số đầu). */
+  wanted() {
+    if (!this.humans || !this.cfg.bots) return [0, 0];
+    if (this.mode !== DOI)
+      return [Math.max(0, Math.min(RULES.crowd, this.cfg.seats) - this.humans), 0];
+    const n = this.sizes();
+    const each = Math.max(RULES.crowd / 2, ...n);
+    return n.map((k) => each - k);
   }
   /** Thêm bớt robot cho đủ đấu thủ; không còn người thì robot cũng nghỉ. */
   crowd(now) {
-    const bots = [...this.people.values()].filter((p) => p.bot);
-    const want = this.humans ? Math.max(0, RULES.crowd - this.humans) : 0;
-    for (const b of bots.slice(want)) {
-      this.people.delete(b.id);
-      this.out({ t: 'roi', id: b.id });
+    // chống robot thì robot ra theo đợt
+    if (this.mode === MAY) {
+      if (!this.humans) this.list((p) => p.bot).forEach((p) => this.remove(p));
+      return;
     }
-    for (let i = bots.length; i < want; i++) {
-      const used = new Set([...this.people.values()].map((p) => p.name));
-      const name = ['Robot Cam', 'Robot Xanh', 'Robot Tím'].find((n) => !used.has(n)) ?? 'Robot';
-      this.add(name, [0, i % 6, 0, 0], true, now);
+    this.wanted().forEach((want, team) => {
+      const bots = this.list((p) => p.bot && p.team === team);
+      bots.slice(want).forEach((b) => this.remove(b));
+      for (let i = bots.length; i < want; i++) this.robot(now, team);
+    });
+  }
+  robot(now, team = 0, more = {}) {
+    const used = new Set([...this.people.values()].map((p) => p.name));
+    const name = NAMES.find((n) => !used.has(n)) ?? 'Robot';
+    return this.add(more.name ?? name, [0, this.next % 6, 0, 0], true, now, 0, team, more);
+  }
+  /** Một nhịp của chế độ chống robot: hết đợt thì nghỉ rồi ra đợt mới, qua đợt cuối là thắng. */
+  march(now) {
+    const { dot } = this;
+    const humans = this.list((p) => !p.bot);
+    if (humans.length && humans.every((p) => p.gone)) return this.finish(now, false);
+    if (dot.at) {
+      if (now < dot.at) return;
+      dot.at = 0;
+      dot.n++;
+      if (dot.n === 1) dot.lives = 4 + humans.length * 2;
+      const { n } = dot;
+      const skill = {
+        react: BOT.react - n * 60,
+        miss: BOT.miss - n * 0.006,
+        gun: { ...BOT.gun, hurt: BOT.gun.hurt + n, head: BOT.gun.hurt + n },
+      };
+      const boss = n === WAVES;
+      const many = Math.min(NAMES.length, n + 1 + Math.ceil(humans.length / 2)) - (boss ? 2 : 0);
+      for (let i = 0; i < many; i++) this.robot(now, 0, { skill });
+      if (boss)
+        this.robot(now, 0, {
+          name: 'Trùm Robot',
+          full: DOT.boss + humans.length * 50,
+          skill: { ...skill, gun: { ...skill.gun, hurt: 18, head: 18 } },
+        });
+      this.out({ t: 'dot', ...this.wave() });
+    } else if (!this.list((p) => p.bot).length) {
+      if (dot.n >= WAVES) return this.finish(now, true);
+      dot.at = now + DOT.wait;
+      this.out({ t: 'dot', ...this.wave() });
     }
   }
+  /** Có kết quả rồi: nhịp sau thì hết trận. */
+  finish(now, won) {
+    this.won = won;
+    this.ends = now;
+  }
+  /** id của những người thắng trận vừa xong. */
+  winners() {
+    if (this.mode === MAY) return this.won ? this.list((p) => !p.bot).map((p) => p.id) : [];
+    if (this.mode === DOI) {
+      const [a, b] = this.sides;
+      return a === b ? [] : this.list((p) => p.team === (a > b ? 0 : 1)).map((p) => p.id);
+    }
+    const [top] = this.score();
+    return top?.kills ? [top.id] : [];
+  }
 
-  /** Hồi sinh ở chỗ xa mọi người nhất. */
+  /** Hồi sinh ở chỗ xa đối thủ nhất; phòng chỉ có robot với nhau thì xa mọi robot. */
   spawn(p, now) {
-    const others = [...this.people.values()].filter((o) => o !== p && o.hp > 0);
+    const others = this.list(
+      (o) => o !== p && o.hp > 0 && (this.mode === DOI ? this.foe(p, o) : true),
+    );
+    const step = this.mode === DUA ? rung(p.kills) : -1;
+    if (step >= 0) p.want = this.ladder(step);
     const far = ([x, z]) => Math.min(99, ...others.map((o) => Math.hypot(o.x - x, o.z - z)));
     const [x, z] = this.map.spawns
       .map((s) => [far(s), this.random(), s])
@@ -211,15 +350,17 @@ export class Tran {
       z,
       yaw: Math.atan2(-x, -z),
       pitch: 0,
-      hp: RULES.hp,
+      hp: p.full,
       back: 0,
+      // chống robot: hết mạng chung nên không trở lại nữa
+      gone: false,
       safe: now + RULES.safe,
       gun: p.want,
       ammo: GUNS[p.want].clip,
       load: 0,
       shot: 0,
       cut: 0,
-      bombs: BOMB.count,
+      bombs: step === LADDER.guns.length ? 0 : BOMB.count,
       threw: 0,
       // quãng đường còn được đi, cộng dần theo thời gian
       run: 0,
@@ -242,6 +383,17 @@ export class Tran {
       spot: 0,
     });
     this.out({ t: 'song', id: p.id, p: this.place(p), gun: p.gun });
+  }
+  ladder = (step) => LADDER.guns[Math.min(step, LADDER.guns.length - 1)];
+  /** Đua lên súng: vừa hạ một mạng, đủ thì đổi súng ngay. */
+  climb(p, now) {
+    if (!p.bot && p.kills >= LADDER.goal) return this.finish(now, true);
+    const step = rung(p.kills);
+    if (step === rung(p.kills - 1)) return;
+    p.gun = p.want = this.ladder(step);
+    Object.assign(p, { ammo: GUNS[p.gun].clip, load: 0 });
+    if (step === LADDER.guns.length) p.bombs = 0;
+    this.out({ t: 'len', id: p.id, gun: p.gun, step });
   }
   place = (p) => [cm(p.x), cm(p.y), cm(p.z), cm(p.yaw), cm(p.pitch)];
 
@@ -328,7 +480,7 @@ export class Tran {
     let near = KNIFE.far;
     let hit = null;
     for (const q of this.people.values()) {
-      if (q === p || q.hp <= 0) continue;
+      if (q.hp <= 0 || !this.foe(p, q)) continue;
       const w = this.was(q, when);
       const [x, z] = [w[0] - p.x, w[2] - p.z];
       const far = Math.hypot(x, z);
@@ -354,7 +506,7 @@ export class Tran {
     const way = [cm(d[0]), cm(d[1])];
     const b = this.map.lob(eye, aim(...way));
     const n = this.next++;
-    this.bombs.push({ n, by: id, p: b.p.map(cm), at: now + b.n * FLY * 1000 });
+    this.bombs.push({ n, by: id, who: p, p: b.p.map(cm), at: now + b.n * FLY * 1000 });
     this.out({ t: 'bom', n, id, p: eye, d: way, at: now, left: p.bombs });
   }
   /** Bom nổ: ai trong tầm mà không có gì chắn thì mất máu, càng gần càng nặng, kể cả người ném. */
@@ -362,7 +514,7 @@ export class Tran {
     this.out({ t: 'no', n: b.n, p: b.p });
     const o = [b.p[0], b.p[1] + 0.2, b.p[2]];
     for (const q of [...this.people.values()]) {
-      if (q.hp <= 0) continue;
+      if (q.hp <= 0 || (b.who && q !== b.who && !this.foe(b.who, q))) continue;
       const high = Math.max(q.y, Math.min(q.y + BODY.tall, b.p[1]));
       const flat = Math.max(0, Math.hypot(q.x - b.p[0], q.z - b.p[2]) - BODY.hit);
       const far = Math.hypot(flat, high - b.p[1]);
@@ -375,7 +527,7 @@ export class Tran {
   /** Người chơi bắn theo hướng d = [yaw, pitch]; `at` là giờ của khung hình họ đang nhìn. */
   fire(id, d, at, now) {
     const p = this.ready(id, d);
-    if (!p) return;
+    if (!p || (this.mode === DUA && rung(p.kills) === LADDER.guns.length)) return;
     const gun = GUNS[p.gun];
     this.refill(p, now);
     // cho sớm một chút vì mạng lúc nhanh lúc chậm, nhưng tính dồn nên không bắn nhanh hơn nhịp được
@@ -406,7 +558,7 @@ export class Tran {
       let hit = null;
       let head = false;
       for (const q of this.people.values()) {
-        if (q === p || q.hp <= 0 || (p.bot && q.bot)) continue;
+        if (q.hp <= 0 || !this.foe(p, q)) continue;
         const w = this.was(q, when);
         const t = rayBody(o, d, w, far);
         if (t !== null) [far, hit, head] = [t, q, o[1] + d[1] * t - w[1] >= HEAD];
@@ -421,7 +573,7 @@ export class Tran {
   }
   /** Trừ khiên trước rồi tới máu; hết máu thì tính điểm cho người đánh, tự hạ mình thì không. */
   wound(q, by, hurt, now, how, head = false) {
-    if (now < q.safe) return;
+    if (now < q.safe || q.hp <= 0) return;
     const p = this.people.get(by);
     const full = p && p !== q && now < p.twice ? hurt * POWER.twice : hurt;
     const soak = Math.min(q.armor, full);
@@ -439,12 +591,31 @@ export class Tran {
     if (q.hp) return;
     q.deaths++;
     q.back = now + RULES.dead;
+    const { dot } = this;
+    if (this.mode === MAY) {
+      if (q.bot) q.back = now + DOT.lie;
+      else if (dot.lives > 0) dot.lives--;
+      else {
+        q.gone = true;
+        q.back = this.ends;
+      }
+    }
     if (p && p !== q) {
-      p.kills++;
+      // robot không cầm dao được nên dừng ở bậc cuối
+      if (!(this.mode === DUA && p.bot && rung(p.kills) === LADDER.guns.length)) {
+        p.kills++;
+        if (this.mode === DUA) this.climb(p, now);
+      }
+      this.sides[p.team]++;
+      p.did[q.bot ? 'bots' : 'kills']++;
+      if (how === 'dao') p.did.knife++;
+      if (how === 'bom') p.did.bomb++;
+      if (head) p.did.heads++;
       if (!p.bot && p.hp > 0) p.hp = Math.min(RULES.hp, p.hp + RULES.prize);
     }
     this.out({ t: 'ha', id: q.id, by, back: q.back, how });
-    this.out({ t: 'diem', score: this.score() });
+    this.out({ t: 'diem', score: this.score(), sides: this.sides });
+    if (this.mode === MAY) this.out({ t: 'dot', ...this.wave() });
   }
   /** Chỗ người này đứng vào lúc `t`. */
   was(q, t) {
@@ -461,12 +632,15 @@ export class Tran {
     const dt = Math.min(0.2, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     if (now >= this.ends) this.turn(now);
+    if (this.mode === MAY && this.phase === 'dau') this.march(now);
     for (const b of this.bombs.filter((k) => now >= k.at)) this.blast(b, now);
     this.bombs = this.bombs.filter((k) => now < k.at);
     for (const p of this.people.values()) {
       this.refill(p, now);
       if (p.hp <= 0) {
-        if (now >= p.back) this.spawn(p, now);
+        if (now < p.back || p.gone) continue;
+        if (p.bot && this.mode === MAY) this.remove(p);
+        else this.spawn(p, now);
       } else if (p.bot) this.think(p, dt, now);
     }
     for (const p of this.people.values()) {
@@ -499,6 +673,7 @@ export class Tran {
     if (kind === 0) p.twice = until;
     else if (kind === 1) p.armor = POWER.armor;
     else p.fast = until;
+    p.did.gifts++;
     this.gift = { kind: (kind + 1) % POWERS.length, at: now + POWER.back };
     this.out({ t: 'qua', id: p.id, kind, until, gift: this.gift });
   }
@@ -510,21 +685,41 @@ export class Tran {
     );
     if (i < 0) return;
     p.hp = Math.min(RULES.hp, p.hp + HEAL.hp);
+    p.did.heals++;
     this.packs[i] = now + HEAL.back;
     this.out({ t: 'mau', i, id: p.id, hp: p.hp, back: this.packs[i] });
   }
   /** Hết trận thì nghỉ, hết nghỉ thì xóa điểm và vào trận mới. */
   turn(now) {
     const over = this.phase === 'dau';
-    this.phase = over ? 'nghi' : 'dau';
-    this.ends = now + (over ? RULES.rest : RULES.play);
-    if (over) this.clean(this.ends);
-    else this.go(now);
+    if (over) {
+      const win = this.winners();
+      this.phase = 'nghi';
+      this.ends = now + RULES.rest;
+      this.clean(this.ends);
+      this.out({ t: 'tran', ...this.clock(now), score: this.score(), win });
+      const done = this.list((p) => !p.bot);
+      this.over(done.map((p) => ({ id: p.id, ...p.did, full: true, win: win.includes(p.id) })));
+      return;
+    }
+    this.phase = 'dau';
+    this.ends = now + this.play;
+    this.go(now);
+    for (const p of this.people.values())
+      Object.assign(p, { kills: 0, deaths: 0, hp: 0, did: blank() });
+    if (this.mode === DOI) this.even(now);
     this.out({ t: 'tran', ...this.clock(now), score: this.score() });
-    if (over) return;
-    for (const p of this.people.values()) Object.assign(p, { kills: 0, deaths: 0, hp: 0 });
     for (const p of this.people.values()) this.spawn(p, now);
-    this.out({ t: 'diem', score: this.score() });
+    this.out({ t: 'diem', score: this.score(), sides: this.sides });
+  }
+  /** Trước trận mới: đội nào đông hơn hai người trở lên thì chuyển bớt người vào sau cùng. */
+  even(now) {
+    for (let [a, b] = this.sizes(); Math.abs(a - b) > 1; [a, b] = this.sizes()) {
+      const p = this.list((o) => !o.bot && o.team === (a > b ? 0 : 1)).at(-1);
+      p.team = 1 - p.team;
+      this.out({ t: 'doi', id: p.id, team: p.team });
+    }
+    this.crowd(now);
   }
 
   /** Robot đi theo các điểm nối nhau, thấy người thì dừng một nhịp rồi bắn, có lúc trượt. */
@@ -534,7 +729,7 @@ export class Tran {
     let prey = null;
     let near = BOT.see;
     for (const q of this.people.values()) {
-      if (q.bot || q.hp <= 0 || now < q.safe) continue;
+      if (q.hp <= 0 || now < q.safe || !this.foe(p, q)) continue;
       const v = [q.x - p.x, q.y + 1 - BODY.eye, q.z - p.z];
       const d = Math.hypot(...v);
       if (d < 0.01 || d >= near) continue;
@@ -551,13 +746,14 @@ export class Tran {
       p.prey = prey?.id ?? 0;
       p.spot = now;
     }
+    const { react, miss, gun } = p.skill ?? BOT;
     if (prey) {
       p.yaw = Math.atan2(prey.x - p.x, prey.z - p.z);
       p.pitch = Math.atan2(prey.y + 1 - BODY.eye, Math.hypot(prey.x - p.x, prey.z - p.z));
-      if (now - p.spot > BOT.react && now >= p.shot) {
+      if (now - p.spot > react && now >= p.shot) {
         p.shot = now + BOT.gap * (0.8 + this.random() * 0.6);
-        const off = () => (this.random() - 0.5) * 2 * BOT.miss;
-        this.shoot(p, [[p.yaw + off(), p.pitch + off()]], BOT.gun, now, now);
+        const off = () => (this.random() - 0.5) * 2 * miss;
+        this.shoot(p, [[p.yaw + off(), p.pitch + off()]], gun, now, now);
       }
     }
     if (p.to < 0) p.to = this.nearest(p);

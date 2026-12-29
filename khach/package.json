@@ -5,7 +5,7 @@
   "description": "Danh sách khách ghé Nhà của Tuấn, cập nhật tức thì (Cloudflare Worker + Durable Object)",
   "scripts": {
     "dev": "wrangler dev --port 8787",
-    "test": "node test.mjs && node test-game.mjs",
+    "test": "node test.mjs && node test-game.mjs && node test-phong.mjs",
     "deploy": "wrangler deploy",
     "khoa": "node khoa.mjs"
   },

@@ -19,15 +19,32 @@ import {
   scatter,
   SWAP,
 } from '../../../khach/src/san.js';
+import {
+  DOI,
+  DUA,
+  isCode,
+  LADDER,
+  levelOf,
+  MAY,
+  MODES,
+  rung,
+  TEAMS,
+  WAVES,
+} from '../../../khach/src/phong.js';
 import { load as guest } from '../nha/guest';
 import { loadFont } from '../nha/kit';
+import { playerKey } from './api';
 import { buildArena } from './arena';
 import type { Arena, San } from './arena';
 import { buildControls } from './controls';
 import { buildEffects, buildSound } from './effects';
+import { about, buildLobby } from './lobby';
 import { connect } from './net';
-import type { Line, Lost, News, Score, Spot } from './net';
-import { buildCrowd } from './players';
+import type { Dot, Line, Lost, News, Prize, Score, Spot } from './net';
+import { buildCrowd, SIDES } from './players';
+import type { One } from './players';
+import { buildPodium } from './podium';
+import { buildStats } from './stats';
 import { buildBombs, buildGift, buildGuide, buildPacks, buildPads, portraits } from './weapons';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -119,7 +136,9 @@ async function boot() {
     new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: low ? 2 : 4 }),
   );
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.32, 0.5, 0.97);
-  composer.addPass(new RenderPass(scene, camera));
+  const podium = buildPodium(still);
+  const view = new RenderPass(scene, camera);
+  composer.addPass(view);
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const resize = () => {
@@ -134,6 +153,7 @@ async function boot() {
     // màn hình dọc rất hẹp: mở góc nhìn để còn thấy hai bên
     camera.fov = w < h ? 78 : 62;
     camera.updateProjectionMatrix();
+    podium.size(w, h);
   };
   // theo dõi chính khung game: xoay máy hay ẩn hiện thanh địa chỉ đều đổi cỡ khung
   new ResizeObserver(resize).observe(host);
@@ -145,8 +165,15 @@ async function boot() {
   let id = 0;
   /** Đã vào được trận và đang nối. */
   let joined = false;
+  /** Đã từng cầm nhân vật trong lần vào phòng này. */
+  let played = false;
   let ends = 0;
   let resting = false;
+  /** Chế độ (số thứ tự trong MODES), điểm hai đội, tình hình chống robot và bản đồ trận sau. */
+  let mode = 0;
+  let sides: [number, number] = [0, 0];
+  let dot: Dot = { n: 0, lives: 0, at: 0, left: 0 };
+  let soon = 0;
   let score: Score[] = [];
   const pos = new THREE.Vector3();
   let rise = 0;
@@ -164,7 +191,8 @@ async function boot() {
   let killer = '';
   /** Súng đang cầm; súng đã chọn cho lần hồi sinh sau nằm ở `hello.gun`. */
   let gun = 0;
-  const hello = { name: me.name, look: me.look, gun: 0 };
+  const key = playerKey();
+  const hello = { name: me.name, look: me.look, gun: 0, key, skin: 0 };
   try {
     const n = Number(localStorage.getItem('nha-sung'));
     if (GUNS[n]) hello.gun = n;
@@ -208,6 +236,13 @@ async function boot() {
   const put = (e: HTMLElement, text: string) => {
     if (e.textContent !== text) e.textContent = text;
   };
+  const teamOf = (n: number) => crowd.all.get(n)?.team ?? 0;
+  /** Người này có phải đối thủ của mình không. */
+  const foe = (o: One) =>
+    o.id !== id && (mode === DOI ? o.team !== teamOf(id) : mode === MAY ? o.bot : true);
+  /** Đua lên súng: đang ở bậc dao nên chỉ được chém. */
+  const onlyKnife = (n = id) =>
+    mode === DUA && rung(score.find((s) => s.id === n)?.kills ?? 0) === LADDER.guns.length;
   const nameOf = (n: number) => (n === id ? 'Bạn' : (crowd.all.get(n)?.name ?? 'Ai đó'));
   const say = el('say');
   let sayEnd = 0;
@@ -226,20 +261,34 @@ async function boot() {
     while (list.children.length > 4) list.firstChild!.remove();
     setTimeout(() => li.remove(), 5000);
   };
-  const paintScore = () => {
+  /** Dòng chữ cạnh đồng hồ: thứ quan trọng nhất của chế độ đang chơi. */
+  const paintRank = () => {
     const i = score.findIndex((s) => s.id === id);
+    const boss = [...crowd.all.values()].find((o) => o.name === 'Trùm Robot' && o.way.length);
     put(
       el('rank'),
       resting
-        ? `Sắp tới: ${MAPS[(arena.no + 1) % MAPS.length]!.name}`
+        ? `Sắp tới: ${MAPS[soon]!.name}`
         : i < 0
           ? ''
-          : `Hạng ${i + 1}/${score.length} · Hạ ${score[i]!.kills}`,
+          : mode === DOI
+            ? `${TEAMS[0]} ${sides[0]}, ${TEAMS[1]} ${sides[1]}`
+            : mode === DUA
+              ? `Hạ ${score[i]!.kills}/${LADDER.goal}`
+              : mode === MAY
+                ? dot.at
+                  ? `Đợt ${dot.n + 1} sắp ra`
+                  : `Đợt ${dot.n}/${WAVES}, ${boss && boss.hp > 0 ? `trùm còn ${boss.hp} máu` : `còn ${dot.left} robot`}, ${dot.lives} mạng`
+                : `Hạng ${i + 1}/${score.length} · Hạ ${score[i]!.kills}`,
     );
+  };
+  const paintScore = () => {
+    paintRank();
     el('rows').replaceChildren(
       ...score.map((s) => {
         const tr = document.createElement('tr');
         tr.classList.toggle('mine', s.id === id);
+        if (mode === DOI) tr.style.setProperty('--team', `#${SIDES[teamOf(s.id)]!.toString(16)}`);
         for (const v of [nameOf(s.id), s.kills, s.deaths]) {
           const td = document.createElement('td');
           td.textContent = String(v);
@@ -250,7 +299,8 @@ async function boot() {
     );
   };
   const paintBoard = () => {
-    el('board').hidden = !(tab || resting);
+    el('board').hidden = !(tab || (resting && !podium.on));
+    el('board').classList.toggle('teams', mode === DOI);
     const top = score[0];
     put(
       el('board-title'),
@@ -321,7 +371,7 @@ async function boot() {
       g.e.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
     }
   };
-  /** Hết trận: so với kỷ lục cũ rồi ghi dưới bảng điểm. */
+  /** Hết trận: so với kỷ lục cũ, trả về dòng chữ để hiện. */
   const paintBest = () => {
     const mine = resting ? (score.find((s) => s.id === id)?.kills ?? 0) : 0;
     let best = 0;
@@ -331,39 +381,232 @@ async function boot() {
     } catch {
       // trình duyệt không cho lưu: chỉ so trong trận này
     }
-    put(
-      el('best'),
+    const text =
       !resting || !Math.max(mine, best)
         ? ''
         : mine > best
-          ? `Kỷ lục mới của bạn: ${mine} mạng`
-          : `Kỷ lục của bạn: ${best} mạng`,
+          ? `Kỷ lục mới: ${mine} mạng`
+          : `Kỷ lục của bạn: ${best} mạng`;
+    put(el('best'), text);
+    put(el('end-best'), text);
+    el('end-best').classList.toggle('new', mine > best);
+  };
+  /** Màn kết thúc: bục ba người đứng đầu và số liệu của mình. Không ai hạ được ai thì chỉ có bảng điểm. */
+  const paintEnd = (win: number[] = []) => {
+    podium.hide();
+    const top = score.filter((s) => s.kills && (mode !== DOI || !win.length || win.includes(s.id)));
+    const on = resting && top.length > 0;
+    if (on) {
+      podium.show(
+        top.slice(0, 3).flatMap((s) => {
+          const o = crowd.all.get(s.id);
+          return o ? [{ ...o, label: `${nameOf(s.id)}, ${s.kills} mạng` }] : [];
+        }),
+        mode === DOI,
+      );
+    }
+    view.scene = podium.on ? podium.scene : scene;
+    view.camera = podium.on ? podium.camera : camera;
+    el('end').hidden = !podium.on;
+    host.classList.toggle('ended', podium.on);
+    if (!podium.on) return;
+    const place = score.findIndex((s) => s.id === id);
+    const mine = score[place];
+    const won = win.includes(id);
+    const first = nameOf(score[0]!.id);
+    const [title, text] =
+      mode === DOI
+        ? win.length
+          ? [
+              won ? 'Đội bạn thắng' : 'Đội bạn thua',
+              `${TEAMS[0]} ${sides[0]}, ${TEAMS[1]} ${sides[1]}`,
+            ]
+          : ['Hai đội hòa', `Mỗi đội ${sides[0]} mạng`]
+        : mode === MAY
+          ? won
+            ? ['Cả phòng đã thắng', `Vượt hết ${WAVES} đợt robot`]
+            : ['Robot thắng trận này', `Cả phòng dừng ở đợt ${Math.max(1, dot.n)}/${WAVES}`]
+          : won
+            ? ['Bạn thắng trận này', `Hơn ${score.length - 1} đối thủ`]
+            : [
+                place === 1
+                  ? 'Bạn về nhì'
+                  : place === 2
+                    ? 'Bạn về ba'
+                    : `Bạn đứng hạng ${place + 1}`,
+                `${first} thắng trận này`,
+              ];
+    put(el('end-title'), title!);
+    put(el('end-text'), text!);
+    put(el('end-me'), mine ? `Hạ ${mine.kills}, bị hạ ${mine.deaths}` : '');
+    put(el('end-xp'), '');
+    const shown = new Set(top.slice(0, 3).map((s) => s.id));
+    el('end-rest').replaceChildren(
+      ...score.flatMap((s, i) => {
+        if (shown.has(s.id)) return [];
+        const li = document.createElement('li');
+        li.classList.toggle('mine', s.id === id);
+        for (const [tag, v] of [
+          ['span', `${i + 1}. ${nameOf(s.id)}`],
+          ['b', String(s.kills)],
+        ] as const) {
+          const e = document.createElement(tag);
+          e.textContent = v;
+          li.append(e);
+        }
+        return [li];
+      }),
     );
+  };
+  const paintPrize = (m: Prize) => {
+    const text = [
+      `Thêm ${m.got} kinh nghiệm`,
+      ...(m.up ? [`Lên cấp ${levelOf(m.xp)}`] : []),
+      ...m.done.map((q) => `Xong nhiệm vụ: ${q}`),
+    ];
+    el('end-xp').textContent = text.join('. ') + '.';
+    void stats.refresh();
   };
 
   // ---------- màn chờ ----------
   const go = el<HTMLButtonElement>('go');
-  const menu = (title: string, text: string, button: string) => {
+  const leave = el<HTMLButtonElement>('leave');
+  /** Phòng đang nhắm tới: mã phòng, tên phòng chung, hoặc trống để vào phòng chung còn chỗ. */
+  let code = '';
+  /** Được mời vào phòng này qua link nhưng chưa bấm vào. */
+  let invited = '';
+  /** Lời báo thay cho lời chào, ví dụ vì sao vừa bị rời phòng; mất khi khách làm việc khác. */
+  let notice: [string, string] | null = null;
+  const HELLO = me.name
+    ? `Bạn chơi với tên ${me.name}.`
+    : 'Bạn đang hiện tên Khách. Muốn hiện tên mình thì ghi tên trong nhà của Tuấn.';
+  /** Vẽ lại tiêu đề, lời nhắn và hai nút dưới cùng theo việc đang làm. */
+  const paintMenu = () => {
+    const { room, view: at } = lobby;
+    const waiting = !!line && !!room && !room.playing;
+    const editing = at === 'new' && !!room;
+    const [title, text, button, back] = lobby.busy
+      ? ['Tạo phòng', 'Đang tạo phòng…', 'Đang tạo…', 'Quay lại']
+      : at === 'new'
+        ? [
+            editing ? 'Sửa phòng' : 'Tạo phòng',
+            'Chọn xong thì gửi link cho bạn bè.',
+            editing ? 'Lưu' : 'Tạo phòng',
+            'Quay lại',
+          ]
+        : waiting
+          ? [
+              room.cfg.name,
+              about(room.cfg),
+              lobby.host ? 'Bắt đầu' : lobby.ready ? 'Bỏ sẵn sàng' : 'Sẵn sàng',
+              'Rời phòng',
+            ]
+          : joined
+            ? played
+              ? [
+                  'Đang tạm dừng',
+                  'Trận đấu vẫn tiếp tục và nhân vật vẫn đứng trong sân.',
+                  'Chơi tiếp',
+                  'Rời trận',
+                ]
+              : [
+                  'Trận đã bắt đầu',
+                  `${MODES[mode]!.name}: ${MODES[mode]!.text.toLowerCase()}.`,
+                  'Vào trận',
+                  'Rời trận',
+                ]
+            : line
+              ? ['Đang nối tới phòng', 'Chờ một chút…', 'Đang nối…', 'Thôi']
+              : invited
+                ? [`Lời mời vào phòng ${invited}`, HELLO, 'Vào phòng', '']
+                : notice
+                  ? [...notice, code ? 'Vào lại' : 'Chơi nhanh', '']
+                  : ['Phòng game', HELLO, 'Chơi nhanh', ''];
+    put(el('menu-title'), title!);
+    put(el('menu-text'), text!);
+    put(go, button!);
+    go.disabled = lobby.busy || (!!line && !joined && !waiting);
+    put(leave, back!);
+    leave.hidden = !back;
+    el('home').hidden = !!back;
+  };
+  const menu = () => {
     host.dataset.state = 'menu';
-    put(el('menu-title'), title);
-    put(el('menu-text'), text);
-    put(go, button);
-    go.disabled = false;
+    paintMenu();
   };
   const LOST: Record<Lost, [string, string]> = {
     yen: ['Bạn đã rời trận', 'Bạn đứng yên hơn một phút nên chỗ được nhường cho người khác.'],
-    day: ['Phòng đang đầy', 'Tất cả các phòng đều đủ người. Bạn đợi một lát rồi vào lại nhé.'],
+    day: ['Phòng đã đủ người', 'Bạn đợi một lát rồi vào lại, hoặc chọn phòng khác.'],
     mat: ['Mất kết nối', 'Chưa nối được tới phòng game. Bạn kiểm tra mạng rồi thử lại.'],
+    khong: ['Không tìm thấy phòng', 'Mã phòng sai hoặc phòng đã đóng. Bạn hỏi lại người mời nhé.'],
+    moi: ['Bạn được mời ra', 'Chủ phòng đã mời bạn ra. Bạn vẫn chơi được ở phòng khác.'],
+    cho: ['Phòng chờ đã đóng', 'Phòng chờ quá 5 phút mà chưa bắt đầu.'],
+    do: ['Nhập sai mã nhiều lần', 'Bạn đợi 10 phút rồi thử lại, trong lúc đó vẫn chơi nhanh được.'],
   };
+  /** Dọn sân khi không còn ở trong trận. */
+  const quit = () => {
+    joined = resting = played = false;
+    crowd.clear();
+    bombs.clear();
+    paintEnd();
+    put(say, '');
+    c.fire = false;
+    c.stop();
+  };
+  /** Địa chỉ trang mang theo mã phòng, để tải lại trang vẫn về đúng phòng. */
+  const tag = (to: string) => history.replaceState(null, '', isCode(to) ? `#${to}` : '/game');
   const lost = (why: Lost | null) => {
     joined = false;
     c.fire = false;
-    if (!why) return shout('Mất mạng, đang nối lại', 60);
+    if (!why) {
+      shout('Mất mạng, đang nối lại', 60);
+      if (!c.active) paintMenu();
+      return;
+    }
     line = null;
-    crowd.clear();
-    c.stop();
-    menu(...LOST[why], 'Vào lại');
+    quit();
+    notice = LOST[why];
+    if (why !== 'mat' && why !== 'yen' && why !== 'day') {
+      code = '';
+      tag('');
+    }
+    lobby.update(null);
+    menu();
   };
+  /** Rời hẳn phòng, về màn chọn phòng. */
+  const away = () => {
+    line?.close();
+    line = null;
+    code = '';
+    notice = null;
+    tag('');
+    quit();
+    lobby.update(null);
+    menu();
+  };
+  const dial = () => {
+    hello.skin = stats.skin;
+    tag(code);
+    line = connect(hello, code, hear, lost);
+  };
+  /** Vào phòng `to`; phòng đang đánh thì vào điều khiển nhân vật luôn. */
+  const enter = (to: string, live: boolean) => {
+    if (line) away();
+    invited = '';
+    notice = null;
+    code = to;
+    sound.wake();
+    if (live) c.start(touch);
+    else {
+      dial();
+      paintMenu();
+    }
+  };
+  const lobby = buildLobby(
+    { key, name: me.name },
+    { enter, send: (m) => line?.room(m), turn: () => paintMenu() },
+  );
+  const stats = buildStats(key, (skin) => line?.dye(skin));
 
   // ---------- điều khiển ----------
   const load = () => {
@@ -389,18 +632,16 @@ async function boot() {
         if (yes) {
           host.dataset.state = 'play';
           host.focus();
-          line ??= connect(hello, hear, lost);
+          played = true;
+          if (!line) dial();
           if (!joined) shout('Đang vào trận', 60);
           return;
         }
         tab = false;
         paintBoard();
-        if (line)
-          menu(
-            'Đang tạm dừng',
-            'Trận đấu vẫn tiếp tục và nhân vật vẫn đứng trong sân.',
-            'Chơi tiếp',
-          );
+        if (!line) return;
+        turn(el(lobby.room ? 'tab-play' : 'tab-pick'));
+        menu();
       },
       load,
       score(show) {
@@ -408,7 +649,7 @@ async function boot() {
         paintBoard();
       },
       hold(knife) {
-        blade = knife;
+        blade = knife || onlyKnife();
         c.zoom = false;
         paintAmmo();
       },
@@ -432,6 +673,7 @@ async function boot() {
       t.setAttribute('aria-selected', String(on));
       t.tabIndex = on ? 0 : -1;
       el(t.getAttribute('aria-controls')!).classList.toggle('on', on);
+      if (on && t.id === 'tab-me') void stats.refresh();
     });
   tabs.forEach((t, i) => {
     t.onclick = () => turn(t);
@@ -457,12 +699,31 @@ async function boot() {
       } catch {
         // không lưu được thì chỉ có tác dụng lần này
       }
-      put(el('gun-note'), line ? 'Bạn dùng súng này từ lần hồi sinh sau.' : '');
+      put(
+        el('gun-note'),
+        !joined
+          ? ''
+          : mode === DUA
+            ? 'Đua lên súng thì súng tự đổi theo số mạng.'
+            : 'Bạn dùng súng này từ lần hồi sinh sau.',
+      );
     };
   });
   go.onclick = () => {
     sound.wake();
+    const { room } = lobby;
+    if (lobby.view === 'new') return void lobby.submit();
+    if (invited) return enter(invited, false);
+    if (line && room && !room.playing) {
+      if (!lobby.host) return line.room({ t: 'san', ok: !lobby.ready });
+      line.room({ t: 'dau' });
+    } else if (!line && !notice) code = '';
+    notice = null;
     c.start(touch);
+  };
+  leave.onclick = () => {
+    if (lobby.view === 'new') return lobby.show(lobby.room ? 'wait' : 'home');
+    away();
   };
   el('pause').onclick = () => c.stop();
   el('clock').onclick = () => {
@@ -502,10 +763,11 @@ async function boot() {
     gun = n;
     ammo = GUNS[gun]!.clip;
     loaded = next = asked = cut = threw = 0;
-    left = BOMB.count;
+    left = onlyKnife() ? 0 : BOMB.count;
     combo = kick = wide = 0;
     twice = fast = armor = 0;
-    blade = c.zoom = arming = false;
+    blade = onlyKnife();
+    c.zoom = arming = false;
     put(el('gun-note'), '');
     paintLife();
     paintAmmo();
@@ -552,32 +814,122 @@ async function boot() {
     if (!still) q.jolt = 1;
   }
 
+  /** Phần chung của tin vào trận và tin đổi trận. */
+  const settle = (m: Extract<News, { t: 'chao' | 'tran' }>) => {
+    ends = m.ends;
+    resting = m.phase === 'nghi';
+    score = m.score;
+    ({ mode, sides, dot, soon } = m);
+    travel(m.map);
+    packs.set(m.packs);
+    gift.set(m.gift, map.gift, m.now);
+  };
+  /** Đua lên súng: ai ở bậc dao thì cầm dao. */
+  const knives = () => {
+    for (const o of crowd.all.values()) if (o.id !== id) o.blade = onlyKnife(o.id);
+  };
+  const intro = () =>
+    mode === MAY
+      ? `${map.name}. Cùng nhau vượt ${WAVES} đợt robot`
+      : mode === DOI
+        ? `${map.name}. Bạn ở đội ${TEAMS[teamOf(id)]}`
+        : mode === DUA
+          ? `${map.name}. Hạ ${LADDER.goal} mạng trước là thắng`
+          : `${map.name}. Bắn hạ nhiều nhất là thắng`;
+
   function hear(m: News) {
     switch (m.t) {
+      case 'phong': {
+        lobby.update(m);
+        if (m.playing) break;
+        // chủ phòng đưa mọi người về phòng chờ
+        if (joined) quit();
+        turn(el('tab-play'));
+        menu();
+        break;
+      }
+      case 'loi':
+        lobby.reject();
+        break;
+      case 'thuong':
+        paintPrize(m);
+        break;
+      case 'dot': {
+        const was = dot;
+        dot = m;
+        paintRank();
+        if (m.n > was.n) shout(m.n === WAVES ? 'Đợt cuối: có trùm' : `Đợt ${m.n}`, 2, true);
+        else if (m.at && !was.at) shout('Hết đợt, nghỉ một chút', 2);
+        break;
+      }
+      case 'len': {
+        const o = crowd.all.get(m.id);
+        if (o) o.gun = m.gun;
+        const last = m.step === LADDER.guns.length;
+        if (o && m.id !== id) o.blade = last;
+        if (m.id !== id) {
+          if (last) feed(`${nameOf(m.id)} đã tới bậc dao`, false);
+          break;
+        }
+        gun = m.gun;
+        ammo = GUNS[gun]!.clip;
+        loaded = 0;
+        blade = last;
+        c.zoom = false;
+        if (last) left = 0;
+        paintAmmo();
+        // để lời báo vừa hạ ai hiện xong đã
+        setTimeout(
+          () =>
+            shout(
+              last ? 'Hai mạng cuối phải dùng dao' : `Đổi sang ${GUNS[gun]!.name.toLowerCase()}`,
+              1.6,
+            ),
+          1000,
+        );
+        break;
+      }
+      case 'doi': {
+        const o = crowd.all.get(m.id);
+        if (!o) break;
+        crowd.add({ ...o, team: m.team }, m.id === id, true);
+        if (m.id === id) {
+          crowd.all.get(id)!.body.carry(false);
+          feed(`Bạn chuyển sang đội ${TEAMS[m.team]}`, true);
+        }
+        break;
+      }
+      case 'son': {
+        const o = crowd.all.get(m.id);
+        if (o) o.skin = m.skin;
+        break;
+      }
       case 'chao':
         crowd.clear();
         bombs.clear();
         runs.clear();
-        travel(m.map);
-        packs.set(m.packs);
-        gift.set(m.gift, map.gift, m.now);
         id = m.me;
         joined = true;
-        ends = m.ends;
-        resting = m.phase === 'nghi';
-        for (const f of m.people) crowd.add(f, f.id === id);
+        settle(m);
+        paintEnd();
+        for (const f of m.people) crowd.add(f, f.id === id, mode === DOI);
+        knives();
         // ba lô che mất súng khi nhìn từ sau lưng
         crowd.all.get(id)!.body.carry(false);
-        score = m.score;
         reborn(m.p, m.people.find((f) => f.id === id)!.gun);
         paintScore();
         paintBoard();
-        shout(`${map.name}. Bắn hạ nhiều nhất là thắng`, 3);
+        shout(intro(), 3);
+        if (c.active) break;
+        // chủ phòng vừa bắt đầu trận: vào luôn nếu trình duyệt còn cho giữ chuột, không thì mời bấm
+        if (touch || navigator.userActivation?.isActive) c.start(touch);
+        else menu();
+        sound.appear();
         break;
       case 'vao':
-        crowd.add(m, false);
+        crowd.add(m, false, mode === DOI);
         if (!m.bot) feed(`${m.name} vào phòng`, false);
-        score.push({ id: m.id, kills: 0, deaths: 0 });
+        if (mode !== MAY || !m.bot) score.push({ id: m.id, kills: 0, deaths: 0 });
         paintScore();
         break;
       case 'roi': {
@@ -590,6 +942,7 @@ async function boot() {
       }
       case 'song':
         crowd.respawn(m.id, m.p, line!.now(), m.gun);
+        knives();
         if (m.id !== id) break;
         reborn(m.p, m.gun);
         put(say, '');
@@ -728,25 +1081,22 @@ async function boot() {
       }
       case 'diem':
         score = m.score;
+        sides = m.sides;
         paintScore();
         paintBoard();
         break;
       case 'tran':
-        ends = m.ends;
-        resting = m.phase === 'nghi';
-        score = m.score;
+        settle(m);
         bombs.clear();
-        travel(m.map);
-        packs.set(m.packs);
-        gift.set(m.gift, map.gift, m.now);
+        paintEnd(m.win);
         paintScore();
         paintBoard();
         paintBest();
         runs.clear();
         if (resting) {
           sound.win();
-          setTimeout(() => void prepare((m.map + 1) % MAPS.length), 1500);
-        } else shout(`Trận mới: ${map.name}`);
+          setTimeout(() => void prepare(m.soon), 1500);
+        } else shout(intro(), 3);
         break;
       case 'nap': {
         const o = crowd.all.get(m.id);
@@ -822,6 +1172,9 @@ async function boot() {
   const mark = new THREE.Vector3();
   /** Đang ngắm bom mà ngước lên thì máy quay chỉ ngước theo một phần, để luôn thấy chỗ bom rơi. */
   const gaze = () => (c.pitch > 0 ? c.pitch * (1 - 0.8 * wide) : c.pitch);
+  /** Màn cảm ứng nằm ngang thì thấp, nên máy quay lùi xa và lệch nhiều hơn cho nhân vật khỏi che đối thủ. */
+  const rig = () =>
+    touch && camera.aspect > 1 ? { far: 4.4, side: 1.05 } : { far: 3.5, side: 0.85 };
   /** Máy quay sau vai phải; trả về khoảng cách tới nhân vật. */
   const film = () => {
     const d = aim(c.yaw, gaze()) as [number, number, number];
@@ -830,12 +1183,12 @@ async function boot() {
     // phóng to thì máy quay nhập vào mắt nhân vật
     const side =
       (1 - near) *
-      Math.max(0, Math.min(camera.aspect < 1 ? 0.5 : 0.85, map.ray(head, right, 1.1) - 0.2));
+      Math.max(0, Math.min(camera.aspect < 1 ? 0.5 : rig().side, map.ray(head, right, 1.3) - 0.2));
     shoulder.set(head[0] + right[0] * side, head[1], head[2] + right[2] * side);
     const s = shoulder.toArray();
     const behind: [number, number, number] = [-d[0], -d[1], -d[2]];
     const far =
-      (1 - near) * Math.max(0, Math.min(3.5 + wide * 1.5, map.ray(s, behind, 5.5) - 0.25));
+      (1 - near) * Math.max(0, Math.min(rig().far + wide * 1.5, map.ray(s, behind, 6.4) - 0.25));
     camera.position.set(s[0] - d[0] * far, s[1] - d[1] * far, s[2] - d[2] * far);
     mark.set(s[0] + d[0], s[1] + d[1], s[2] + d[2]);
     camera.lookAt(mark);
@@ -847,7 +1200,7 @@ async function boot() {
     // chỗ tâm ngắm đang chỉ vào
     let t = map.ray(s, d);
     for (const o of crowd.all.values()) {
-      if (o.id === id || o.hp <= 0 || !o.way.length) continue;
+      if (!foe(o) || o.hp <= 0 || !o.way.length) continue;
       t = rayBody(s, d, o.body.root.position.toArray(), t) ?? t;
     }
     t = Math.max(2, t);
@@ -873,7 +1226,7 @@ async function boot() {
     let near = Infinity;
     let pull = [0, 0];
     for (const o of crowd.all.values()) {
-      if (o.id === id || o.hp <= 0 || !o.way.length) continue;
+      if (!foe(o) || o.hp <= 0 || !o.way.length) continue;
       const q = o.body.root.position;
       const [x, y, z] = [q.x - shoulder.x, q.y + 1.05 - shoulder.y, q.z - shoulder.z];
       const far = Math.hypot(x, z);
@@ -921,7 +1274,7 @@ async function boot() {
       const d = aim(s.yaw + x!, s.pitch + y!);
       let far = map.ray(eye, d, g.far);
       for (const o of crowd.all.values())
-        if (o.id !== id && o.hp > 0 && o.way.length)
+        if (foe(o) && o.hp > 0 && o.way.length)
           far = rayBody(eye, d, o.body.root.position.toArray(), far) ?? far;
       drawShot(id, d, far);
     }
@@ -950,6 +1303,7 @@ async function boot() {
   };
 
   const step = (dt: number, now: number) => {
+    if (podium.on) podium.tick(dt);
     fx.tick(dt, map);
     shake = Math.max(0, shake - dt * 2.5);
     kick *= Math.exp(-dt * 14);
@@ -993,7 +1347,12 @@ async function boot() {
         c.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 4);
         c.pitch += (-0.1 - c.pitch) * Math.min(1, dt * 4);
       }
-      put(say, `${killer}. Trở lại sau ${Math.max(1, Math.ceil((back - time) / 1000))}`);
+      put(
+        say,
+        mode === MAY && !dot.lives && back - time > 4000
+          ? `${killer}. Hết mạng chung, chờ đồng đội`
+          : `${killer}. Trở lại sau ${Math.max(1, Math.ceil((back - time) / 1000))}`,
+      );
     }
     crowd.tick(time - LAG, dt, id);
     bombs.tick(time);
@@ -1005,8 +1364,10 @@ async function boot() {
     guide.hide();
     wide = arming && canToss(now) ? Math.min(1, wide + dt * 6) : wide;
     assist(dt);
-    // máy quay bị ép sát tường thì ẩn nhân vật cho khỏi che
-    if (film() < 0.9) mine.body.root.visible = false;
+    // máy quay bị ép sát tường thì nhân vật mờ dần, sát quá thì ẩn hẳn cho khỏi che
+    const room = film();
+    if (room < 0.9) mine.body.root.visible = false;
+    mine.body.fade(back ? 1 : THREE.MathUtils.clamp((room - 1.3) / 1.5, 0.16, 1));
     if (arming && canToss(now)) {
       // làm tròn giống máy chủ để chỗ ngắm đúng là chỗ nổ
       const cm = (v: number) => Math.round(v * 100) / 100;
@@ -1034,6 +1395,7 @@ async function boot() {
       }
     }
     const secs = Math.max(0, Math.ceil((ends - time) / 1000));
+    if (mode === MAY && !resting) paintRank();
     put(el('time'), `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`);
     el('time').classList.toggle('soon', secs <= 10);
     if (secs !== tock) {
@@ -1095,15 +1457,16 @@ async function boot() {
     // máy không mở thêm được cảnh 3D nhỏ: thẻ súng vẫn còn tên và mô tả
   }
   renderer.setAnimationLoop(frame);
-  menu(
-    'Phòng game',
-    `Bắn súng laser, ai cũng là đối thủ, mỗi trận 3 phút rồi đổi map. ${
-      me.name
-        ? `Bạn vào trận với tên ${me.name}.`
-        : 'Bạn chưa ghi tên nên mọi người sẽ thấy tên Khách.'
-    }`,
-    'Vào trận',
-  );
+  invited = isCode(location.hash.slice(1)) ? location.hash.slice(1) : '';
+  // mở link mời khi trang đang mở sẵn
+  addEventListener('hashchange', () => {
+    const to = location.hash.slice(1);
+    if (isCode(to) && to !== code) enter(to, false);
+  });
+  menu();
+  if (invited) turn(el('tab-pick'));
+  void lobby.refresh();
+  void stats.refresh();
   addEventListener('pagehide', () => line?.close());
   addEventListener('pageshow', (e) => e.persisted && location.reload());
 
@@ -1111,6 +1474,8 @@ async function boot() {
     Object.assign(window, {
       __game: {
         c,
+        hear,
+        camera,
         crowd,
         pos,
         get state() {
@@ -1131,6 +1496,9 @@ async function boot() {
             loaded,
             speed,
             map: arena.no,
+            mode,
+            dot,
+            sides,
             fps: host.dataset.fps,
           };
         },

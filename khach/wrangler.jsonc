@@ -12,15 +12,20 @@
     { "pattern": "www.tuanmentor.com/api/khach", "zone_name": "tuanmentor.com" },
     { "pattern": "tuanmentor.com/api/game", "zone_name": "tuanmentor.com" },
     { "pattern": "www.tuanmentor.com/api/game", "zone_name": "tuanmentor.com" },
+    { "pattern": "tuanmentor.com/api/game/*", "zone_name": "tuanmentor.com" },
+    { "pattern": "www.tuanmentor.com/api/game/*", "zone_name": "tuanmentor.com" },
   ],
   "durable_objects": {
     "bindings": [
       { "name": "SO_KHACH", "class_name": "SoKhach" },
       { "name": "PHONG_GAME", "class_name": "PhongGame" },
+      { "name": "SANH_GAME", "class_name": "SanhGame" },
+      { "name": "BANG_GAME", "class_name": "BangGame" },
     ],
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["SoKhach"] },
     { "tag": "v2", "new_sqlite_classes": ["PhongGame"] },
+    { "tag": "v3", "new_sqlite_classes": ["SanhGame", "BangGame"] },
   ],
 }

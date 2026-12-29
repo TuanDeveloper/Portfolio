@@ -5,7 +5,8 @@ import Icon from '@/components/Icon.astro';
 import '@/styles/global.css';
 import '@/styles/nha.css';
 import '@/styles/game.css';
-import { GUNS } from '../../khach/src/san.js';
+import { MINS, MODES, SEATS, SKINS } from '../../khach/src/phong.js';
+import { GUNS, MAPS } from '../../khach/src/san.js';
 /** Theo thứ tự GUNS; màu trùng vạch sáng trên súng (GLOW trong weapons.ts). */
 const about = [
   ['Đều mọi tầm', '#4fe0ff'],
@@ -33,10 +34,43 @@ const stats = (g: (typeof GUNS)[number]) =>
     ['Tầm bắn', g.far < far ? `${g.far} mét` : 'Cả sân', g.far < far ? 0.3 : 1],
   ] as const;
 const tabs = [
+  ['play', 'Chơi'],
   ['pick', 'Chọn súng'],
   ['how', 'Hướng dẫn'],
+  ['me', 'Thành tích'],
   ['set', 'Cài đặt'],
 ] as const;
+/** Các lựa chọn khi tạo phòng: tên ô, nhãn, [giá trị, chữ]. */
+const left = [
+  [
+    'open',
+    'Ai vào được',
+    [
+      [0, 'Riêng tư'],
+      [1, 'Công khai'],
+    ],
+  ],
+  ['seats', 'Số người tối đa', SEATS.map((n) => [n, String(n)])],
+  ['mins', 'Thời gian mỗi trận', MINS.map((n) => [n, `${n} phút`])],
+] as [string, string, [number, string][]][];
+const right = [
+  ['mode', 'Chế độ', MODES.map((m, i) => [i, m.name])],
+  ['map', 'Map', [[-1, 'Đổi mỗi trận'], ...MAPS.map((m, i) => [i, m.name])]],
+  [
+    'bots',
+    'Robot chơi cùng khi thiếu người',
+    [
+      [1, 'Có'],
+      [0, 'Không'],
+    ],
+  ],
+] as [string, string, [number, string][]][];
+const mine = [
+  ['kills', 'Đã hạ'],
+  ['games', 'Số trận'],
+  ['wins', 'Trận thắng'],
+  ['best', 'Kỷ lục'],
+];
 const move = [
   ['Phím cách', 'Nhảy, lên được tường viền cam'],
   ['Tab', 'Xem điểm'],
@@ -186,6 +220,18 @@ const roof = [
         <p id="best"></p>
       </section>
 
+      <section id="end" aria-label="Kết quả trận" hidden>
+        <h2 id="end-title"></h2>
+        <p id="end-text"></p>
+        <div class="mine-card">
+          <h3>Trận này của bạn</h3>
+          <b id="end-me"></b>
+          <p id="end-best"></p>
+          <p id="end-xp" role="status"></p>
+        </div>
+        <ol id="end-rest"></ol>
+      </section>
+
       <section id="menu" aria-labelledby="menu-title">
         <div class="menu-in">
           <h1 id="menu-title">Phòng game</h1>
@@ -207,7 +253,96 @@ const roof = [
             ))}
           </div>
           <div id="panes">
-            <section id="pane-pick" class="on" role="tabpanel" aria-labelledby="tab-pick">
+            <section id="pane-play" class="on" role="tabpanel" aria-labelledby="tab-play">
+              <div id="v-home" class="view on">
+                <div>
+                  <h2>Phòng công khai</h2>
+                  <ul id="rooms"></ul>
+                  <p id="rooms-note" role="status">
+                    Đang tìm phòng…
+                  </p>
+                </div>
+                <div class="friends">
+                  <div>
+                    <h2>Chơi với bạn bè</h2>
+                    <p>Tạo phòng riêng, chọn chế độ và map rồi gửi link mời.</p>
+                    <button id="new-room" type="button" class="alt">
+                      Tạo phòng
+                    </button>
+                  </div>
+                  <form id="by-code">
+                    <label for="code">Có mã phòng?</label>
+                    <div>
+                      <input
+                        id="code"
+                        maxlength="6"
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        aria-describedby="code-note"
+                      />
+                      <button type="submit" class="alt">
+                        Vào
+                      </button>
+                    </div>
+                    <p id="code-note" class="bad" role="alert"></p>
+                  </form>
+                </div>
+              </div>
+              <form id="v-new" class="view">
+                {[left, right].map((sets, i) => (
+                  <div>
+                    {!i && (
+                      <div class="set">
+                        <label for="room-name">Tên phòng</label>
+                        <input
+                          id="room-name"
+                          maxlength="20"
+                          autocomplete="off"
+                          aria-describedby="name-note"
+                        />
+                        <p id="name-note" class="bad" role="alert" />
+                      </div>
+                    )}
+                    {sets.map(([id, label, list]) => (
+                      <fieldset id={`${id}-set`} class="set">
+                        <legend>{label}</legend>
+                        <div class="chips">
+                          {list.map(([v, text], k) => (
+                            <label>
+                              <input type="radio" name={`r-${id}`} value={v} checked={!k} />
+                              <span>{text}</span>
+                            </label>
+                          ))}
+                        </div>
+                        {(id === 'open' || id === 'mode') && <p id={`${id}-note`} role="status" />}
+                      </fieldset>
+                    ))}
+                  </div>
+                ))}
+              </form>
+              <div id="v-wait" class="view">
+                <div>
+                  <ul id="members"></ul>
+                  <p id="free"></p>
+                </div>
+                <div class="invite">
+                  <p>Mã phòng</p>
+                  <b id="room-code"></b>
+                  <button id="copy" type="button" class="alt">
+                    Gửi link mời
+                  </button>
+                  <p id="copy-note" role="status"></p>
+                  <button id="edit" type="button" class="alt" hidden>
+                    Sửa phòng
+                  </button>
+                  <button id="recall" type="button" class="alt" hidden>
+                    Đưa cả phòng về phòng chờ
+                  </button>
+                </div>
+              </div>
+            </section>
+            <section id="pane-pick" role="tabpanel" aria-labelledby="tab-pick">
               <div id="show">
                 {GUNS.map((g, i) => (
                   <div class:list={['one', { on: !i }]} style={`--tone:${about[i]![1]}`}>
@@ -336,6 +471,43 @@ const roof = [
                 Hạ một đối thủ được hồi 25 máu. Bắn trúng đầu đau hơn, trừ súng hoa cải.
               </p>
             </section>
+            <section id="pane-me" role="tabpanel" aria-labelledby="tab-me">
+              <div>
+                <h2 id="level">Cấp 1</h2>
+                <p id="xp"></p>
+                <i id="xp-bar" class="meter"></i>
+                <dl>
+                  {mine.map(([id, name]) => (
+                    <div>
+                      <dt>{name}</dt>
+                      <dd id={`me-${id}`}>0</dd>
+                    </div>
+                  ))}
+                </dl>
+                <fieldset id="skins">
+                  <legend>Màu súng</legend>
+                  {SKINS.map((k, i) => (
+                    <label>
+                      <input type="radio" name="skin" value={i} checked={!i} />
+                      <i style={`background:#${k.color.toString(16)}`} />
+                      <span>{k.name}</span>
+                      <small>{i ? `Cấp ${k.level}` : 'Có sẵn'}</small>
+                    </label>
+                  ))}
+                </fieldset>
+              </div>
+              <div>
+                <h2>Nhiệm vụ hôm nay</h2>
+                <ul id="quests"></ul>
+                <p>Mỗi nhiệm vụ được 100 kinh nghiệm.</p>
+              </div>
+              <div>
+                <h2>Bảng xếp hạng tuần</h2>
+                <ol id="week"></ol>
+                <p id="top-note"></p>
+              </div>
+              <p id="me-note" class="bad" role="status"></p>
+            </section>
             <section id="pane-set" role="tabpanel" aria-labelledby="tab-set">
               <div class="line">
                 <label for="sense">Độ nhạy khi ngắm</label>
@@ -352,11 +524,14 @@ const roof = [
           </div>
           <p class="turn">Xoay ngang máy để nhìn được rộng hơn.</p>
           <div class="foot">
-            <a href="/nha#cua" class="alt">
+            <a id="home" href="/nha#cua" class="alt">
               Về phòng Tuấn
             </a>
+            <button id="leave" type="button" class="alt" hidden>
+              Rời phòng
+            </button>
             <button id="go" type="button" class="act" disabled>
-              Vào trận
+              Chơi nhanh
             </button>
           </div>
         </div>
