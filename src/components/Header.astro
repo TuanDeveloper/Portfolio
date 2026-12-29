@@ -1,7 +1,6 @@
 ---
 import Icon from './Icon.astro';
 import Mark from './Mark.astro';
-import { SOCIAL } from '@/data/home';
 import { href, langOf, pick, switchPath } from '@/i18n';
 const lang = langOf(Astro.url);
 const T = pick(lang, {
@@ -17,7 +16,6 @@ const T = pick(lang, {
     main: 'Điều hướng chính',
     menu: 'Menu',
     other: 'English',
-    house: 'Nhà của Tuấn',
   },
   en: {
     home: 'Tuấn Trần, home',
@@ -31,7 +29,6 @@ const T = pick(lang, {
     main: 'Main navigation',
     menu: 'Menu',
     other: 'Tiếng Việt',
-    house: 'My house',
   },
 });
 const other = lang === 'vi' ? 'en' : 'vi';
@@ -41,15 +38,15 @@ const other = lang === 'vi' ? 'en' : 'vi';
   id="site-header"
   class="fixed inset-x-0 top-0 z-50 border-b border-transparent transition-colors duration-500 [&.is-scrolled]:border-line [&.is-scrolled]:bg-bg"
 >
-  <div class="wrap flex h-18 items-center justify-between gap-6">
-    <a href={href(lang, '/')} aria-label={T.home} class="py-3">
+  <div class="wrap flex h-18 items-center justify-between gap-6 xl:grid xl:grid-cols-[1fr_auto_1fr]">
+    <a href={href(lang, '/')} aria-label={T.home} class="justify-self-start py-3">
       <span class="flex items-center gap-3">
         <Mark />
         <span class="hidden font-extrabold whitespace-nowrap min-[350px]:inline">Tuấn Trần</span>
       </span>
     </a>
     <nav
-      class="ml-auto hidden gap-1 rounded-[0.9rem] border border-line bg-raise p-1 xl:flex"
+      class="hidden gap-1 rounded-[0.9rem] border border-line bg-raise p-1 xl:flex"
       aria-label={T.main}
     >
       {T.nav.slice(0, -1).map(([id, t]) => (
@@ -61,20 +58,8 @@ const other = lang === 'vi' ? 'en' : 'vi';
           {t}
         </a>
       ))}
-      <a
-        href={SOCIAL.url}
-        target="_blank"
-        rel="noopener"
-        class="flex items-center gap-1 rounded-[0.65rem] px-4 py-2 text-sm font-bold whitespace-nowrap text-dim transition hover:bg-fg/5 hover:text-fg"
-      >
-        {SOCIAL.name}
-        <Icon name="ArrowUpRight" size={15} />
-      </a>
     </nav>
-    <div class="flex items-center gap-2">
-      <a href="/nha#phong" class="go hidden !min-h-11 !px-4 !py-2 text-sm md:inline-flex">
-        {T.house}
-      </a>
+    <div class="flex items-center gap-2 justify-self-end">
       <a
         href={href(lang, '/#lien-he')}
         class="block-btn !min-h-11 !px-4 !py-2 text-sm whitespace-nowrap"
@@ -109,18 +94,6 @@ const other = lang === 'vi' ? 'en' : 'vi';
     aria-label={T.main}
   >
     <div class="grid px-5 py-3">
-      <a href="/nha#phong" class="py-3 text-lg font-bold text-violet-ink">
-        {T.house}
-      </a>
-      <a
-        href={SOCIAL.url}
-        target="_blank"
-        rel="noopener"
-        class="flex items-center gap-1.5 py-3 text-lg font-bold text-violet-ink"
-      >
-        {SOCIAL.name}
-        <Icon name="ArrowUpRight" size={18} />
-      </a>
       {T.nav.map(([id, t]) => (
         <a href={href(lang, `/#${id}`)} class="py-3 text-lg font-bold">
           {t}
